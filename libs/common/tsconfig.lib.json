@@ -1,0 +1,17 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "declaration": true,
+    "outDir": "./dist",
+    "baseUrl": ".",
+    "paths": {
+      "@app/common": ["src"],
+      "@app/common/*": ["src/*"],
+      "@app/nats": ["../../libs/nats/src"],
+      "@app/nats/*": ["../../libs/nats/src/*"],
+      "@app/config": ["../../libs/config/src"],
+      "@app/config/*": ["../../libs/config/src/*"]
+    }
+  },
+  "exclude": ["node_modules", "dist", "**/*spec.ts"]
+}

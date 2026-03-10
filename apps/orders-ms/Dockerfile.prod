@@ -1,0 +1,47 @@
+# 1. Dependencies
+FROM node:20.14.0-alpine3.20 AS deps
+
+RUN npm install -g pnpm@10.30.3
+
+WORKDIR /usr/src/app
+
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml* ./
+COPY apps/orders-ms/package.json ./apps/orders-ms/
+
+RUN pnpm install --frozen-lockfile
+
+# 2. Build
+FROM node:20.14.0-alpine3.20 AS build
+
+RUN npm install -g pnpm@10.30.3
+
+WORKDIR /usr/src/app
+
+COPY --from=deps /usr/src/app/node_modules ./node_modules
+COPY . .
+
+ARG DATABASE_URL
+ENV DATABASE_URL=$DATABASE_URL
+
+RUN npx prisma migrate deploy --schema=apps/orders-ms/prisma/schema.prisma
+RUN npx prisma generate --schema=apps/orders-ms/prisma/schema.prisma
+
+RUN pnpm build:orders-ms
+RUN CI=true pnpm prune --prod
+
+# 3. Production image
+FROM node:20.14.0-alpine3.20 AS prod
+
+WORKDIR /usr/src/app
+
+COPY --from=build /usr/src/app/node_modules ./node_modules
+COPY --from=build /usr/src/app/dist/apps/orders-ms ./dist
+COPY --from=build /usr/src/app/apps/orders-ms/prisma ./prisma
+
+ENV PORT=3000
+
+USER node
+
+EXPOSE 3000
+
+CMD ["node", "dist/main.js"]

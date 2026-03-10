@@ -1,0 +1,43 @@
+# 1. Dependencies
+FROM node:20.14.0-alpine3.20 AS deps
+
+RUN npm install -g pnpm@10.30.3
+
+WORKDIR /usr/src/app
+
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml* ./
+COPY apps/auth-ms/package.json ./apps/auth-ms/
+
+RUN pnpm install --frozen-lockfile
+
+# 2. Build
+FROM node:20.14.0-alpine3.20 AS build
+
+RUN npm install -g pnpm@10.30.3
+
+WORKDIR /usr/src/app
+
+COPY --from=deps /usr/src/app/node_modules ./node_modules
+COPY . .
+
+RUN npx prisma generate --schema=apps/auth-ms/prisma/schema.prisma
+
+RUN pnpm build:auth-ms
+RUN CI=true pnpm prune --prod
+
+# 3. Production image
+FROM node:20.14.0-alpine3.20 AS prod
+
+WORKDIR /usr/src/app
+
+COPY --from=build /usr/src/app/node_modules ./node_modules
+COPY --from=build /usr/src/app/dist/apps/auth-ms ./dist
+COPY --from=build /usr/src/app/apps/auth-ms/prisma ./prisma
+
+ENV PORT=3000
+
+USER node
+
+EXPOSE 3000
+
+CMD ["node", "dist/main.js"]

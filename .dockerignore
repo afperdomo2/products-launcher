@@ -1,0 +1,14 @@
+dist/
+node_modules/
+.env
+.vscode/
+.git/
+.DS_Store
+**/*.log
+**/node_modules/
+**/dist/
+**/.cache/
+**/.turbo/
+**/.next/
+frontend/node_modules/
+apps/**/node_modules/
