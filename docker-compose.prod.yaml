@@ -93,13 +93,17 @@ services:
         condition: service_started
 
   # ---------------------------------------------------------------------------
-  # Payments microservice
+  # Payments — API híbrida (REST + NATS). Accesible directamente desde el browser.
   # ---------------------------------------------------------------------------
   payments-ms:
     build:
       context: .
       dockerfile: apps/payments-ms/Dockerfile.prod
+      args:
+        - VITE_PAYMENTS_URL=${VITE_PAYMENTS_URL}
     restart: unless-stopped
+    ports:
+      - '3003:3000'
     env_file: .env.production
     environment:
       - PORT=3000
@@ -122,6 +126,8 @@ services:
     build:
       context: .
       dockerfile: frontend/Dockerfile.prod
+      args:
+        - VITE_PAYMENTS_URL=${VITE_PAYMENTS_URL}
     restart: unless-stopped
     ports:
       - '80:80'

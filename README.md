@@ -63,9 +63,19 @@ Variables críticas a editar antes de desplegar:
 | `FRONTEND_RETURN_URL`                | URL del frontend tras pago exitoso                                |
 | `FRONTEND_CANCEL_URL`                | URL del frontend tras cancelar pago                               |
 | `PAYPAL_CLIENT_ID` / `PAYPAL_SECRET` | Credenciales de la app en PayPal Developer                        |
+| `VITE_PAYMENTS_URL`                  | URL pública de payments-ms accesible desde el browser             |
 
 > **Nota:** `PAYMENTS_MS_BASE_URL` requiere HTTPS accesible desde internet para recibir
 > el webhook de PayPal. En desarrollo local se puede usar [ngrok](https://ngrok.com/).
+
+> **Importante — variables `VITE_*`:** Las variables con prefijo `VITE_` son **build-time**:
+> Vite las embebe en el bundle de JavaScript al construir la imagen. No se leen en runtime.
+> Si cambia el valor de `VITE_PAYMENTS_URL` (por ejemplo, al mover el servidor a otro dominio),
+> es necesario **rebuildar la imagen del frontend**:
+>
+> ```sh
+> docker compose -f docker-compose.prod.yaml --env-file .env.production up --build -d frontend
+> ```
 
 #### 2. Construir y ejecutar
 
@@ -107,12 +117,15 @@ docker compose -f docker-compose.prod.yaml --env-file .env.production down -v
 
 #### 3. Puertos expuestos en producción
 
-| Puerto | Servicio                  |
-| ------ | ------------------------- |
-| `80`   | Frontend (Vue 3 + Nginx)  |
-| `3000` | Client Gateway (API REST) |
+| Puerto | Servicio                            |
+| ------ | ----------------------------------- |
+| `80`   | Frontend (Vue 3 + Nginx)            |
+| `3000` | Client Gateway (API REST)           |
+| `3003` | Payments MS (REST — acceso directo) |
 
-El resto de servicios (NATS, bases de datos, microservicios) solo son accesibles dentro de la red interna de Docker.
+El resto de servicios (NATS, bases de datos, microservicios internos) solo son accesibles dentro de la red interna de Docker.
+
+> **Nota:** `payments-ms` se expone directamente al host porque es una aplicación híbrida (REST + NATS). El frontend lo llama en el puerto 3003 usando `VITE_PAYMENTS_URL`, sin pasar por el client-gateway.
 
 #### 4. Migraciones de base de datos
 
