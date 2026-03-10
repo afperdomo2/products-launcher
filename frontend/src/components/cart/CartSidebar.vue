@@ -116,7 +116,7 @@
               </div>
               <BaseButton
                 variant="primary"
-                size="large"
+                size="lg"
                 class="checkout-btn"
                 @click="$emit('checkout')"
               >

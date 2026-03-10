@@ -1,0 +1,188 @@
+name: products-launcher-prod
+
+services:
+  # ---------------------------------------------------------------------------
+  # NATS — message broker
+  # ---------------------------------------------------------------------------
+  nats-server:
+    image: nats:latest
+    restart: unless-stopped
+    networks:
+      - internal
+
+  # ---------------------------------------------------------------------------
+  # Client Gateway — único punto de entrada HTTP externo
+  # ---------------------------------------------------------------------------
+  client-gateway:
+    build:
+      context: .
+      dockerfile: apps/client-gateway/Dockerfile.prod
+    restart: unless-stopped
+    ports:
+      - '3000:3000'
+    env_file: .env.production
+    environment:
+      - PORT=${CLIENT_GATEWAY_PORT:-3000}
+      - NATS_SERVERS=${NATS_SERVERS}
+      - JWT_SECRET=${JWT_SECRET}
+    networks:
+      - internal
+    depends_on:
+      - nats-server
+
+  # ---------------------------------------------------------------------------
+  # Auth microservice
+  # ---------------------------------------------------------------------------
+  auth-ms:
+    build:
+      context: .
+      dockerfile: apps/auth-ms/Dockerfile.prod
+    restart: unless-stopped
+    env_file: .env.production
+    environment:
+      - PORT=3000
+      - NATS_SERVERS=${NATS_SERVERS}
+      - DATABASE_URL=${USERS_MS_DATABASE_URL}
+      - JWT_SECRET=${JWT_SECRET}
+    networks:
+      - internal
+    depends_on:
+      - nats-server
+      - db-mongo-users
+
+  # ---------------------------------------------------------------------------
+  # Products microservice (SQLite — volumen persistente)
+  # ---------------------------------------------------------------------------
+  products-ms:
+    build:
+      context: .
+      dockerfile: apps/products-ms/Dockerfile.prod
+    restart: unless-stopped
+    env_file: .env.production
+    environment:
+      - PORT=3000
+      - NATS_SERVERS=${NATS_SERVERS}
+      - DATABASE_URL=${PRODUCTS_MS_DATABASE_URL}
+    volumes:
+      - products_data:/usr/src/app/data
+    networks:
+      - internal
+    depends_on:
+      - nats-server
+
+  # ---------------------------------------------------------------------------
+  # Orders microservice (PostgreSQL)
+  # Corre "prisma migrate deploy" antes de arrancar (ver Dockerfile.prod CMD)
+  # ---------------------------------------------------------------------------
+  orders-ms:
+    build:
+      context: .
+      dockerfile: apps/orders-ms/Dockerfile.prod
+    restart: unless-stopped
+    env_file: .env.production
+    environment:
+      - PORT=3000
+      - NATS_SERVERS=${NATS_SERVERS}
+      - DATABASE_URL=${ORDERS_MS_DATABASE_URL}
+    networks:
+      - internal
+    depends_on:
+      db-pg-orders:
+        condition: service_healthy
+      nats-server:
+        condition: service_started
+
+  # ---------------------------------------------------------------------------
+  # Payments microservice
+  # ---------------------------------------------------------------------------
+  payments-ms:
+    build:
+      context: .
+      dockerfile: apps/payments-ms/Dockerfile.prod
+    restart: unless-stopped
+    env_file: .env.production
+    environment:
+      - PORT=3000
+      - NATS_SERVERS=${NATS_SERVERS}
+      - BASE_URL=${PAYMENTS_MS_BASE_URL}
+      - PAYPAL_BASE_URL=${PAYPAL_BASE_URL}
+      - PAYPAL_CLIENT_ID=${PAYPAL_CLIENT_ID}
+      - PAYPAL_SECRET=${PAYPAL_SECRET}
+      - FRONTEND_RETURN_URL=${FRONTEND_RETURN_URL}
+      - FRONTEND_CANCEL_URL=${FRONTEND_CANCEL_URL}
+    networks:
+      - internal
+    depends_on:
+      - nats-server
+
+  # ---------------------------------------------------------------------------
+  # Frontend — Vue 3 servido con Nginx
+  # ---------------------------------------------------------------------------
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile.prod
+    restart: unless-stopped
+    ports:
+      - '80:80'
+    networks:
+      - internal
+    depends_on:
+      - client-gateway
+
+  # ---------------------------------------------------------------------------
+  # Bases de datos
+  # ---------------------------------------------------------------------------
+  db-pg-orders:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    env_file: .env.production
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - orders_prod_db:/var/lib/postgresql/data
+    networks:
+      - internal
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-postgres}']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  db-mongo-users:
+    image: mongo:8.2
+    restart: unless-stopped
+    env_file: .env.production
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD}
+      MONGO_INITDB_DATABASE: ${MONGO_INITDB_DATABASE}
+    volumes:
+      - mongo_prod_db:/data/db
+    networks:
+      - internal
+    healthcheck:
+      test:
+        ['CMD', 'mongosh', '--quiet', '--eval', 'db.runCommand({ ping: 1 })']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+# -----------------------------------------------------------------------------
+# Redes
+# -----------------------------------------------------------------------------
+networks:
+  internal:
+    driver: bridge
+
+# -----------------------------------------------------------------------------
+# Volúmenes persistentes
+# -----------------------------------------------------------------------------
+volumes:
+  orders_prod_db:
+  mongo_prod_db:
+  products_data:

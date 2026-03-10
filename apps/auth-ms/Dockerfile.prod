@@ -20,8 +20,6 @@ WORKDIR /usr/src/app
 COPY --from=deps /usr/src/app/node_modules ./node_modules
 COPY . .
 
-RUN npx prisma generate --schema=apps/auth-ms/prisma/schema.prisma
-
 RUN pnpm build:auth-ms
 RUN CI=true pnpm prune --prod
 
@@ -32,7 +30,6 @@ WORKDIR /usr/src/app
 
 COPY --from=build /usr/src/app/node_modules ./node_modules
 COPY --from=build /usr/src/app/dist/apps/auth-ms ./dist
-COPY --from=build /usr/src/app/apps/auth-ms/prisma ./prisma
 
 ENV PORT=3000
 
@@ -40,4 +37,4 @@ USER node
 
 EXPOSE 3000
 
-CMD ["node", "dist/main.js"]
+CMD ["node", "dist/apps/auth-ms/src/main.js"]

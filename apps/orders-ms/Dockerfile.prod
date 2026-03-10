@@ -20,14 +20,17 @@ WORKDIR /usr/src/app
 COPY --from=deps /usr/src/app/node_modules ./node_modules
 COPY . .
 
-ARG DATABASE_URL
-ENV DATABASE_URL=$DATABASE_URL
-
-RUN npx prisma migrate deploy --schema=apps/orders-ms/prisma/schema.prisma
 RUN npx prisma generate --schema=apps/orders-ms/prisma/schema.prisma
 
 RUN pnpm build:orders-ms
+
+# Guardar el CLI de prisma antes del prune (es devDependency y se eliminaría)
+RUN cp -r node_modules/prisma node_modules/.prisma-cli-backup
+
 RUN CI=true pnpm prune --prod
+
+# Restaurar prisma CLI para usarlo en runtime (migrate deploy)
+RUN mv node_modules/.prisma-cli-backup node_modules/prisma
 
 # 3. Production image
 FROM node:20.14.0-alpine3.20 AS prod
@@ -44,4 +47,4 @@ USER node
 
 EXPOSE 3000
 
-CMD ["node", "dist/main.js"]
+CMD ["sh", "-c", "node node_modules/prisma/build/index.js migrate deploy --schema=prisma/schema.prisma && node dist/apps/orders-ms/src/main.js"]

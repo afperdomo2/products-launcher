@@ -31,7 +31,7 @@
     <div class="product-card__actions">
       <BaseButton
         variant="secondary"
-        size="small"
+        size="sm"
         :disabled="!product.available"
         @click="$emit('add-to-cart', product)"
       >
@@ -53,7 +53,7 @@
       </BaseButton>
       <BaseButton
         variant="primary"
-        size="small"
+        size="sm"
         :disabled="!product.available"
         @click="$emit('buy-now', product)"
       >

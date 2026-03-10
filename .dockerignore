@@ -1,6 +1,7 @@
 dist/
 node_modules/
 .env
+.env.*
 .vscode/
 .git/
 .DS_Store
