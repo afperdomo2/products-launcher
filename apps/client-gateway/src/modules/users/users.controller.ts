@@ -122,7 +122,7 @@ export class UsersController {
   @ApiOperation({
     summary: 'Actualizar un usuario',
     description:
-      'Actualiza parcialmente los datos de un usuario (nombre, correo electrónico y/o contraseña). Requiere JWT.',
+      'Actualiza parcialmente los datos de un usuario (nombre y/o correo electrónico). La contraseña solo puede cambiarla el propio usuario desde su perfil. Requiere JWT.',
   })
   @ApiParam({
     name: 'id',

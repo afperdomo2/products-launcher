@@ -107,14 +107,10 @@ export class UsersService
       const updateData: {
         name?: string;
         email?: string;
-        password?: string;
       } = {};
 
       if (data.name !== undefined) updateData.name = data.name;
       if (data.email !== undefined) updateData.email = data.email;
-      if (data.password) {
-        updateData.password = await bcrypt.hash(data.password, 10);
-      }
 
       const updated = await this.user.update({
         where: { id },

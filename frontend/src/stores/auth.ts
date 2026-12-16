@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import { authApi } from '@/api/auth';
-import type { User } from '@/types';
+import type { ChangePasswordDto, UpdateProfileDto, User } from '@/types';
 
 export const useAuthStore = defineStore('auth', () => {
   const user = ref<User | null>(null);
@@ -62,12 +62,31 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function fetchMe() {
     if (!token.value) return;
+    error.value = null;
     try {
       user.value = await authApi.me();
     } catch (e: any) {
       error.value = e.response?.data?.message ?? 'Error al cargar el perfil';
       throw e;
     }
+  }
+
+  async function updateProfile(data: UpdateProfileDto) {
+    error.value = null;
+    try {
+      user.value = await authApi.updateProfile(data);
+      return user.value;
+    } catch (e: any) {
+      const message = e.response?.data?.message;
+      error.value =
+        (Array.isArray(message) ? message.join('. ') : message) ??
+        'Error al actualizar el perfil';
+      throw e;
+    }
+  }
+
+  async function changePassword(data: ChangePasswordDto) {
+    return authApi.changePassword(data);
   }
 
   function logout() {
@@ -86,6 +105,8 @@ export const useAuthStore = defineStore('auth', () => {
     register,
     verify,
     fetchMe,
+    updateProfile,
+    changePassword,
     logout,
   };
 });

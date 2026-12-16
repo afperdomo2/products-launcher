@@ -5,6 +5,7 @@ import {
   HttpCode,
   HttpStatus,
   Inject,
+  Patch,
   Post,
   UseGuards,
 } from '@nestjs/common';
@@ -13,6 +14,7 @@ import {
   ApiBadRequestResponse,
   ApiBearerAuth,
   ApiCreatedResponse,
+  ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
   ApiTags,
@@ -24,7 +26,12 @@ import { ErrorResponseDto } from 'src/common/dto/error-response.dto';
 import { Services } from 'src/enums';
 import { UserResponseDto } from '../users/entities/user.entity';
 import { Token, User } from './decorators';
-import { LoginUserDto, RegisterUserDto } from './dto';
+import {
+  ChangePasswordDto,
+  LoginUserDto,
+  RegisterUserDto,
+  UpdateProfileDto,
+} from './dto';
 import { AuthResponseDto } from './entities/auth-response.dto';
 import { JwtAuthGuard } from './guards';
 import { CurrentUser } from './interfaces/current-user.interface';
@@ -170,6 +177,96 @@ export class AuthController {
     try {
       return await firstValueFrom(
         this.client.send('users.findOne', { id: user.id }),
+      );
+    } catch (error) {
+      throw new RpcException(error);
+    }
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Patch('me')
+  @ApiOperation({
+    summary: 'Actualizar mi perfil',
+    description:
+      'Actualiza parcialmente los datos del usuario autenticado (nombre y/o correo electrónico). No permite cambiar la contraseña. Requiere JWT.',
+  })
+  @ApiOkResponse({
+    description: 'Perfil actualizado exitosamente',
+    type: UserResponseDto,
+  })
+  @ApiBadRequestResponse({
+    description:
+      'El correo electrónico ya está registrado o los datos son inválidos',
+    type: ErrorResponseDto,
+  })
+  @ApiUnauthorizedResponse({
+    description: 'Token inválido o ausente',
+    type: ErrorResponseDto,
+  })
+  @ApiNotFoundResponse({
+    description: 'Usuario no encontrado',
+    type: ErrorResponseDto,
+  })
+  @ApiBearerAuth()
+  async updateProfile(
+    @User() user: CurrentUser,
+    @Body() updateProfile: UpdateProfileDto,
+  ) {
+    try {
+      return await firstValueFrom(
+        this.client.send('auth.updateProfile', {
+          id: user.id,
+          ...updateProfile,
+        }),
+      );
+    } catch (error) {
+      throw new RpcException(error);
+    }
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Patch('change-password')
+  @ApiOperation({
+    summary: 'Cambiar mi contraseña',
+    description:
+      'Cambia la contraseña del usuario autenticado. Requiere confirmar la contraseña actual; responde 400 si no coincide. Requiere JWT.',
+  })
+  @ApiOkResponse({
+    description: 'Contraseña actualizada exitosamente',
+    schema: {
+      type: 'object',
+      properties: {
+        message: {
+          type: 'string',
+          example: 'Contraseña actualizada correctamente',
+        },
+      },
+    },
+  })
+  @ApiBadRequestResponse({
+    description:
+      'La contraseña actual es incorrecta, la nueva no cumple los requisitos o los datos son inválidos',
+    type: ErrorResponseDto,
+  })
+  @ApiUnauthorizedResponse({
+    description: 'Token inválido o ausente',
+    type: ErrorResponseDto,
+  })
+  @ApiNotFoundResponse({
+    description: 'Usuario no encontrado',
+    type: ErrorResponseDto,
+  })
+  @ApiBearerAuth()
+  async changePassword(
+    @User() user: CurrentUser,
+    @Body() changePassword: ChangePasswordDto,
+  ) {
+    try {
+      return await firstValueFrom(
+        this.client.send('auth.changePassword', {
+          id: user.id,
+          ...changePassword,
+        }),
       );
     } catch (error) {
       throw new RpcException(error);

@@ -38,21 +38,17 @@
       </span>
     </div>
 
-    <div class="form-group">
+    <div v-if="!user" class="form-group">
       <label class="form-label">
         Contraseña
-        <span v-if="!user" class="form-required">*</span>
+        <span class="form-required">*</span>
       </label>
       <input
         v-model="password"
         type="password"
         class="form-input"
         :class="{ 'form-input--error': passwordTouched && passwordError }"
-        :placeholder="
-          user
-            ? 'Dejar en blanco para no cambiar'
-            : 'Mínimo 8 caracteres'
-        "
+        placeholder="Mínimo 8 caracteres"
         autocomplete="new-password"
         @blur="passwordTouched = true"
       />
@@ -60,6 +56,11 @@
         {{ passwordError }}
       </span>
     </div>
+
+    <p v-else class="user-form__hint">
+      La contraseña solo puede cambiarla el propio usuario desde
+      <strong>Mi perfil</strong>.
+    </p>
 
     <div class="user-form__actions">
       <BaseButton type="button" variant="secondary" @click="$emit('cancel')">
@@ -76,10 +77,7 @@
 import { ref, watch, computed } from 'vue';
 import { useForm, useField } from 'vee-validate';
 import { toTypedSchema } from '@vee-validate/zod';
-import {
-  userSchema,
-  updateUserSchema,
-} from '@/validations/schemas';
+import { userSchema, updateUserSchema } from '@/validations/schemas';
 import type { User, UserFormPayload } from '@/types';
 import BaseButton from '@/components/ui/BaseButton.vue';
 
@@ -156,7 +154,7 @@ async function onSubmit() {
       name: name.value,
       email: email.value,
     };
-    if (password.value) {
+    if (!props.user && password.value) {
       data.password = password.value;
     }
     emit('submit', data);
@@ -219,6 +217,20 @@ async function onSubmit() {
 .form-error {
   font-size: 0.75rem;
   color: #e53e3e;
+}
+
+.user-form__hint {
+  margin: 0;
+  padding: 0.625rem 0.75rem;
+  background: #f1f5f9;
+  border-radius: 6px;
+  font-size: 0.8125rem;
+  color: #64748b;
+  line-height: 1.4;
+}
+
+.user-form__hint strong {
+  color: #334155;
 }
 
 .user-form__actions {

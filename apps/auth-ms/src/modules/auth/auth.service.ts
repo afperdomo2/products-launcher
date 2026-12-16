@@ -129,6 +129,97 @@ export class AuthService
     }
   }
 
+  async updateProfile(id: string, data: { name?: string; email?: string }) {
+    const user = await this.user.findUnique({ where: { id } });
+    if (!user) {
+      throw new RpcException({
+        statusCode: HttpStatus.NOT_FOUND,
+        message: `User #${id} not found`,
+      });
+    }
+
+    try {
+      const updateData: { name?: string; email?: string } = {};
+
+      if (data.name !== undefined) updateData.name = data.name;
+      if (data.email !== undefined && data.email !== user.email) {
+        const existingUser = await this.user.findUnique({
+          where: { email: data.email },
+        });
+        if (existingUser) {
+          throw new RpcException({
+            statusCode: HttpStatus.BAD_REQUEST,
+            message: 'El correo electrónico ya está registrado',
+          });
+        }
+        updateData.email = data.email;
+      }
+
+      const updated = await this.user.update({
+        where: { id },
+        data: updateData,
+      });
+      return this.toUserResponse(updated);
+    } catch (error) {
+      if (error instanceof RpcException) {
+        throw error;
+      }
+      if (error?.code === 'P2002') {
+        throw new RpcException({
+          statusCode: HttpStatus.BAD_REQUEST,
+          message: 'El correo electrónico ya está registrado',
+        });
+      }
+      throw new RpcException({
+        statusCode: HttpStatus.BAD_REQUEST,
+        message: error.message,
+      });
+    }
+  }
+
+  async changePassword(
+    id: string,
+    data: { currentPassword: string; newPassword: string },
+  ) {
+    const user = await this.user.findUnique({ where: { id } });
+    if (!user) {
+      throw new RpcException({
+        statusCode: HttpStatus.NOT_FOUND,
+        message: `User #${id} not found`,
+      });
+    }
+
+    const isCurrentPasswordValid = await bcrypt.compare(
+      data.currentPassword,
+      user.password,
+    );
+    if (!isCurrentPasswordValid) {
+      throw new RpcException({
+        statusCode: HttpStatus.BAD_REQUEST,
+        message: 'La contraseña actual es incorrecta',
+      });
+    }
+
+    const isSamePassword = await bcrypt.compare(
+      data.newPassword,
+      user.password,
+    );
+    if (isSamePassword) {
+      throw new RpcException({
+        statusCode: HttpStatus.BAD_REQUEST,
+        message: 'La nueva contraseña debe ser diferente a la actual',
+      });
+    }
+
+    const hashedPassword = await bcrypt.hash(data.newPassword, 10);
+    await this.user.update({
+      where: { id },
+      data: { password: hashedPassword },
+    });
+
+    return { message: 'Contraseña actualizada correctamente' };
+  }
+
   private toUserResponse(user: User) {
     const { id, name, email, isSystemUser, createdAt, updatedAt } = user;
     return { id, name, email, isSystemUser, createdAt, updatedAt };

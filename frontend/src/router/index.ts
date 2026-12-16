@@ -51,6 +51,11 @@ const router = createRouter({
       component: () => import('@/views/UsersView.vue'),
     },
     {
+      path: '/profile',
+      name: 'Profile',
+      component: () => import('@/views/ProfileView.vue'),
+    },
+    {
       path: '/payment/success',
       name: 'PaymentSuccess',
       component: () => import('@/views/PaymentSuccessView.vue'),

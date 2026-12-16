@@ -11,6 +11,7 @@
       :placeholder="placeholder"
       :disabled="disabled"
       :required="required"
+      :autocomplete="autocomplete"
       :min="min"
       :max="max"
       :step="step"
@@ -34,6 +35,7 @@ const props = defineProps<{
   placeholder?: string;
   disabled?: boolean;
   required?: boolean;
+  autocomplete?: string;
   error?: string;
   hint?: string;
   min?: number;

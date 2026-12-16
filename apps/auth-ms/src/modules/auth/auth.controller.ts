@@ -2,7 +2,12 @@ import { Controller } from '@nestjs/common';
 import { MessagePattern, Payload } from '@nestjs/microservices';
 
 import { AuthService } from './auth.service';
-import { LoginUserDto, RegisterUserDto } from './dto';
+import {
+  ChangePasswordDto,
+  LoginUserDto,
+  RegisterUserDto,
+  UpdateProfileDto,
+} from './dto';
 
 @Controller()
 export class AuthController {
@@ -31,5 +36,17 @@ export class AuthController {
   @MessagePattern('auth.verify.user')
   async verifyUser(@Payload() token: string) {
     return this.authService.verifyUser(token);
+  }
+
+  @MessagePattern('auth.updateProfile')
+  updateProfile(@Payload() updateProfile: UpdateProfileDto) {
+    const { id, ...data } = updateProfile;
+    return this.authService.updateProfile(id, data);
+  }
+
+  @MessagePattern('auth.changePassword')
+  changePassword(@Payload() changePassword: ChangePasswordDto) {
+    const { id, ...data } = changePassword;
+    return this.authService.changePassword(id, data);
   }
 }

@@ -171,7 +171,6 @@ async function handleUpdate(data: UserFormPayload) {
     await usersStore.update(editingUser.id, {
       name: data.name,
       email: data.email,
-      ...(data.password ? { password: data.password } : {}),
     });
     editModal.close();
     toast.success('Usuario actualizado exitosamente');

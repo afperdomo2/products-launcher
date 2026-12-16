@@ -30,9 +30,7 @@ export const userSchema = z.object({
     .string()
     .min(1, 'El correo electrónico es obligatorio')
     .email('Ingresa un correo electrónico válido'),
-  password: z
-    .string()
-    .min(8, 'La contraseña debe tener al menos 8 caracteres'),
+  password: z.string().min(8, 'La contraseña debe tener al menos 8 caracteres'),
 });
 
 export type UserFormData = z.infer<typeof userSchema>;
@@ -46,6 +44,8 @@ export const updateUserSchema = z.object({
     .string()
     .min(1, 'El correo electrónico es obligatorio')
     .email('Ingresa un correo electrónico válido'),
+  // El campo no se muestra al editar; se mantiene opcional para conservar
+  // el tipado compartido del formulario de creación/edición.
   password: z
     .string()
     .min(8, 'La contraseña debe tener al menos 8 caracteres')
@@ -54,3 +54,37 @@ export const updateUserSchema = z.object({
 });
 
 export type UpdateUserFormData = z.infer<typeof updateUserSchema>;
+
+export const profileSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, 'El nombre es obligatorio')
+    .max(255, 'El nombre no puede exceder 255 caracteres'),
+  email: z
+    .string()
+    .trim()
+    .min(1, 'El correo electrónico es obligatorio')
+    .email('Ingresa un correo electrónico válido'),
+});
+
+export type ProfileFormData = z.infer<typeof profileSchema>;
+
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, 'La contraseña actual es obligatoria'),
+    newPassword: z
+      .string()
+      .min(8, 'La contraseña debe tener al menos 8 caracteres'),
+    confirmPassword: z.string().min(1, 'Confirma la nueva contraseña'),
+  })
+  .refine((data) => data.newPassword === data.confirmPassword, {
+    message: 'Las contraseñas no coinciden',
+    path: ['confirmPassword'],
+  })
+  .refine((data) => data.newPassword !== data.currentPassword, {
+    message: 'La nueva contraseña debe ser diferente a la actual',
+    path: ['newPassword'],
+  });
+
+export type ChangePasswordFormData = z.infer<typeof changePasswordSchema>;

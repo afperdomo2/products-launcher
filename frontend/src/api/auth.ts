@@ -1,5 +1,10 @@
 import api from './axios';
-import type { AuthResponse, User } from '@/types';
+import type {
+  AuthResponse,
+  ChangePasswordDto,
+  UpdateProfileDto,
+  User,
+} from '@/types';
 
 export const authApi = {
   register(
@@ -19,6 +24,12 @@ export const authApi = {
   },
   me(): Promise<User> {
     return api.get('/auth/me').then((r) => r.data);
+  },
+  updateProfile(data: UpdateProfileDto): Promise<User> {
+    return api.patch('/auth/me', data).then((r) => r.data);
+  },
+  changePassword(data: ChangePasswordDto): Promise<{ message: string }> {
+    return api.patch('/auth/change-password', data).then((r) => r.data);
   },
   hasSystemUser(): Promise<boolean> {
     return api.get('/auth/has-system-user').then((r) => r.data);
