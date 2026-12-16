@@ -1,0 +1,308 @@
+# ==============================================================================
+# Makefile — products-launcher
+# ==============================================================================
+# Orquestador de comandos del monorepo NestJS + Vue:
+#   - apps/     microservicios (auth-ms, client-gateway, orders-ms, payments-ms, products-ms)
+#   - libs/     librerías compartidas (common, config, nats)
+#   - frontend/ SPA Vue 3 + Vite
+#
+# Flujo de desarrollo: apps nativas en el host + infraestructura en Docker
+# (docker-compose.dev.yaml levanta solo NATS, PostgreSQL y MongoDB).
+#
+# Uso rápido:
+#   make help                       # Lista todos los comandos disponibles
+#   make setup                      # Prepara el entorno local
+#   make infra-up                   # Levanta NATS, PostgreSQL y MongoDB (Docker)
+#   make dev-client-gateway         # Inicia un servicio en watch (host)
+#   make dev                        # Inicia todos los servicios + frontend en paralelo
+#
+# Variables sobreescribibles desde la línea de comandos:
+#   make infra-logs SERVICE=nats-server   # Servicio de infra para logs
+#   make <target> PNPM=pnpm@10            # Binario/versión de pnpm a utilizar
+#   make <target> DOCKER_COMPOSE="docker-compose"
+#   make db-orders-migrate-deploy ORDERS_DATABASE_URL="postgresql://..."
+#   make db-products-push PRODUCTS_DATABASE_URL="file:/ruta/dev.db"
+#   make test-file FILE=apps/.../archivo.spec.ts
+# ==============================================================================
+
+SHELL := /bin/bash
+.DEFAULT_GOAL := help
+
+# ------------------------------------------------------------------------------
+# Variables configurables
+# ------------------------------------------------------------------------------
+PNPM ?= pnpm
+DOCKER_COMPOSE ?= docker compose
+
+# docker-compose.dev.yaml contiene solo infraestructura local (NATS + DBs)
+DEV_COMPOSE := $(DOCKER_COMPOSE) -f docker-compose.dev.yaml
+
+# Servicio puntual para logs de infraestructura (vacío = todos)
+SERVICE ?=
+
+# Microservicios NestJS del workspace
+SERVICES := auth-ms client-gateway orders-ms payments-ms products-ms
+
+# Bases locales por defecto para los targets Prisma (alineadas con
+# docker-compose.dev.yaml). Se pueden sobreescribir por línea de comandos.
+ORDERS_DATABASE_URL ?= postgresql://postgres:123456@localhost:5432/orders_db?schema=public
+PRODUCTS_DATABASE_URL ?= file:$(CURDIR)/apps/products-ms/data/dev.db
+
+
+# ==============================================================================
+# AYUDA
+# ==============================================================================
+
+##@ Ayuda
+
+help: ## Muestra esta ayuda agrupada por secciones
+	@awk 'BEGIN { \
+		FS = ":.*## "; \
+		printf "\n\033[1mUso:\033[0m make \033[36m<target>\033[0m [VARIABLE=valor]\n"; \
+	} \
+	/^##@/ { printf "\n\033[1;33m%s\033[0m\n", substr($$0, 5) } \
+	/^[a-zA-Z0-9_.-]+:.*## / { printf "  \033[36m%-32s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
+	@echo ""
+
+
+# ==============================================================================
+# ENTORNO Y DEPENDENCIAS
+# ==============================================================================
+
+##@ Entorno y dependencias
+
+env-dev: ## Crea .env y frontend/.env desde sus .example (no sobrescribe si existen)
+	@if [ -f .env ]; then \
+		echo "✔ .env ya existe; no se sobrescribe"; \
+	else \
+		cp .env.example .env; \
+		echo "✔ .env creado desde .env.example"; \
+	fi
+	@if [ -f frontend/.env ]; then \
+		echo "✔ frontend/.env ya existe; no se sobrescribe"; \
+	else \
+		cp frontend/.env.example frontend/.env; \
+		echo "✔ frontend/.env creado desde frontend/.env.example"; \
+	fi
+
+install: ## Instala dependencias del workspace con pnpm (lockfile estricto)
+	$(PNPM) install --frozen-lockfile
+
+setup: env-dev install prisma-generate ## Prepara el entorno local (.env + dependencias + Prisma)
+	@mkdir -p apps/products-ms/data
+	@echo "✔ Entorno de desarrollo listo"
+	@echo "  Siguientes pasos:"
+	@echo "    make infra-up"
+	@echo "    make db-orders-migrate-deploy && make db-products-push"
+
+
+# ==============================================================================
+# INFRAESTRUCTURA LOCAL (Docker)
+# ==============================================================================
+# docker-compose.dev.yaml contiene solo dependencias con estado:
+#   NATS, PostgreSQL (orders-ms) y MongoDB (auth-ms).
+# Las apps corren nativas en el host con hot reload (dev-* / frontend-dev / dev).
+# ==============================================================================
+
+##@ Infraestructura local (Docker)
+
+infra-up: ## Levanta NATS, PostgreSQL y MongoDB locales en segundo plano
+	$(DEV_COMPOSE) up -d
+
+infra-down: ## Detiene y elimina la infraestructura local (conserva volúmenes)
+	$(DEV_COMPOSE) down
+
+infra-down-v: ## Detiene la infraestructura local y borra sus volúmenes (borra datos)
+	$(DEV_COMPOSE) down -v
+
+infra-ps: ## Lista el estado de los contenedores de infraestructura
+	$(DEV_COMPOSE) ps
+
+infra-logs: ## Muestra logs de la infraestructura (SERVICE opcional: make infra-logs SERVICE=nats-server)
+	$(DEV_COMPOSE) logs -f $(SERVICE)
+
+
+# ==============================================================================
+# DESARROLLO LOCAL (apps nativas en host + infraestructura Docker)
+# ==============================================================================
+# Requiere la infraestructura local levantada: make infra-up
+# Los scripts de package.json fijan PORT y DATABASE_URL locales por defecto
+# para cada servicio (sobreescribibles exportando esas variables en la shell).
+# ==============================================================================
+
+##@ Desarrollo local (apps nativas + infra Docker)
+
+dev: ## Inicia todos los servicios y el frontend en paralelo (requiere make infra-up)
+	$(PNPM) dev
+
+dev-auth-ms: ## Inicia auth-ms en modo watch (requiere make infra-up)
+	$(PNPM) start:dev:auth-ms
+
+dev-client-gateway: ## Inicia client-gateway en modo watch (requiere make infra-up)
+	$(PNPM) start:dev:client-gateway
+
+dev-orders-ms: ## Inicia orders-ms en modo watch (requiere make infra-up)
+	$(PNPM) start:dev:orders-ms
+
+dev-payments-ms: ## Inicia payments-ms en modo watch (requiere make infra-up)
+	$(PNPM) start:dev:payments-ms
+
+dev-products-ms: ## Inicia products-ms en modo watch (requiere make infra-up)
+	$(PNPM) start:dev:products-ms
+
+frontend-dev: ## Inicia el frontend Vue con Vite en modo desarrollo (puerto 3010)
+	$(PNPM) frontend:dev
+
+frontend-build: ## Compila el frontend para producción
+	$(PNPM) frontend:build
+
+frontend-preview: ## Sirve localmente el build de producción del frontend
+	$(PNPM) --filter frontend preview
+
+build: build-all ## Alias de build-all (compila todos los microservicios)
+
+build-all: ## Compila todos los microservicios NestJS
+	@for svc in $(SERVICES); do \
+		echo "▶ Compilando $$svc..."; \
+		$(PNPM) build:$$svc || exit 1; \
+	done
+	@echo "✔ Compilación completa"
+
+build-auth-ms: ## Compila auth-ms
+	$(PNPM) build:auth-ms
+
+build-client-gateway: ## Compila client-gateway
+	$(PNPM) build:client-gateway
+
+build-orders-ms: ## Compila orders-ms
+	$(PNPM) build:orders-ms
+
+build-payments-ms: ## Compila payments-ms
+	$(PNPM) build:payments-ms
+
+build-products-ms: ## Compila products-ms
+	$(PNPM) build:products-ms
+
+
+# ==============================================================================
+# CALIDAD Y PRUEBAS
+# ==============================================================================
+
+##@ Calidad y pruebas
+
+lint: ## Ejecuta ESLint con --fix sobre apps/ y libs/
+	$(PNPM) lint
+
+format: ## Ejecuta Prettier sobre apps/ y libs/
+	$(PNPM) format
+
+frontend-lint: ## Ejecuta ESLint con --fix sobre el frontend
+	$(PNPM) --filter frontend lint
+
+frontend-format: ## Ejecuta Prettier sobre el frontend
+	$(PNPM) --filter frontend format
+
+# Nota: Jest está configurado en package.json, pero actualmente el repo no
+# contiene archivos *.spec.ts; `make test` fallará con "No tests found" hasta
+# que se agreguen tests.
+test: ## Ejecuta todos los tests unitarios
+	$(PNPM) test
+
+test-watch: ## Ejecuta los tests en modo watch
+	$(PNPM) test:watch
+
+test-cov: ## Ejecuta los tests generando reporte de cobertura
+	$(PNPM) test:cov
+
+test-file: ## Ejecuta un test puntual (usar: make test-file FILE=ruta/archivo.spec.ts)
+	@if [ -z "$(FILE)" ]; then \
+		echo "✖ Debes indicar el archivo. Ej.: make test-file FILE=apps/products-ms/src/products/products.service.spec.ts"; \
+		exit 1; \
+	fi
+	$(PNPM) test -- $(FILE)
+
+
+# ==============================================================================
+# BASE DE DATOS (Prisma)
+# ==============================================================================
+# Nota: auth-ms no incluye schema Prisma en el repositorio (usa MongoDB nativo);
+# los clientes se generan para orders-ms (PostgreSQL) y products-ms (SQLite).
+# Los targets de migración/studio usan por defecto las bases locales de
+# docker-compose.dev.yaml (ORDERS_DATABASE_URL / PRODUCTS_DATABASE_URL) y se
+# pueden sobreescribir por línea de comandos o desde el entorno.
+# ==============================================================================
+
+##@ Base de datos (Prisma)
+
+prisma-generate: prisma-generate-orders-ms prisma-generate-products-ms ## Genera los clientes Prisma de orders-ms y products-ms
+	@echo "✔ Clientes Prisma generados"
+
+prisma-generate-orders-ms: ## Genera el cliente Prisma de orders-ms
+	$(PNPM) exec prisma generate --schema=apps/orders-ms/prisma/schema.prisma
+
+prisma-generate-products-ms: ## Genera el cliente Prisma de products-ms
+	$(PNPM) exec prisma generate --schema=apps/products-ms/prisma/schema.prisma
+
+db-orders-migrate-dev: ## Crea/aplica migraciones de orders-ms en desarrollo (PostgreSQL)
+	DATABASE_URL="$(ORDERS_DATABASE_URL)" $(PNPM) exec prisma migrate dev --schema=apps/orders-ms/prisma/schema.prisma
+
+db-orders-migrate-deploy: ## Aplica migraciones pendientes de orders-ms (PostgreSQL)
+	DATABASE_URL="$(ORDERS_DATABASE_URL)" $(PNPM) exec prisma migrate deploy --schema=apps/orders-ms/prisma/schema.prisma
+
+db-orders-migrate-status: ## Muestra el estado de migraciones de orders-ms
+	DATABASE_URL="$(ORDERS_DATABASE_URL)" $(PNPM) exec prisma migrate status --schema=apps/orders-ms/prisma/schema.prisma
+
+db-orders-studio: ## Abre Prisma Studio para orders-ms
+	DATABASE_URL="$(ORDERS_DATABASE_URL)" $(PNPM) exec prisma studio --schema=apps/orders-ms/prisma/schema.prisma
+
+db-products-migrate-dev: ## Crea/aplica migraciones de products-ms en desarrollo (SQLite)
+	@mkdir -p apps/products-ms/data
+	DATABASE_URL="$(PRODUCTS_DATABASE_URL)" $(PNPM) exec prisma migrate dev --schema=apps/products-ms/prisma/schema.prisma
+
+db-products-migrate-deploy: ## Aplica migraciones pendientes de products-ms (SQLite)
+	@mkdir -p apps/products-ms/data
+	DATABASE_URL="$(PRODUCTS_DATABASE_URL)" $(PNPM) exec prisma migrate deploy --schema=apps/products-ms/prisma/schema.prisma
+
+db-products-migrate-status: ## Muestra el estado de migraciones de products-ms
+	DATABASE_URL="$(PRODUCTS_DATABASE_URL)" $(PNPM) exec prisma migrate status --schema=apps/products-ms/prisma/schema.prisma
+
+db-products-push: ## Sincroniza el schema de products-ms con SQLite sin migración (db push)
+	@mkdir -p apps/products-ms/data
+	DATABASE_URL="$(PRODUCTS_DATABASE_URL)" $(PNPM) exec prisma db push --schema=apps/products-ms/prisma/schema.prisma
+
+db-products-studio: ## Abre Prisma Studio para products-ms
+	DATABASE_URL="$(PRODUCTS_DATABASE_URL)" $(PNPM) exec prisma studio --schema=apps/products-ms/prisma/schema.prisma
+
+
+# ==============================================================================
+# LIMPIEZA
+# ==============================================================================
+
+##@ Limpieza
+
+clean: ## Elimina artefactos de compilación (dist, coverage, frontend/dist)
+	rm -rf dist coverage frontend/dist
+	@echo "✔ Artefactos generados eliminados"
+
+clean-deps: ## Elimina los node_modules del workspace (reinstalar con: make install)
+	rm -rf node_modules apps/*/node_modules libs/*/node_modules frontend/node_modules
+	@echo "✔ node_modules eliminados"
+
+clean-all: clean clean-deps ## Ejecuta clean y clean-deps
+
+
+# ==============================================================================
+# PHONY
+# ==============================================================================
+
+.PHONY: help \
+	env-dev install setup \
+	infra-up infra-down infra-down-v infra-ps infra-logs \
+	dev dev-auth-ms dev-client-gateway dev-orders-ms dev-payments-ms dev-products-ms \
+	frontend-dev frontend-build frontend-preview \
+	build build-all build-auth-ms build-client-gateway build-orders-ms build-payments-ms build-products-ms \
+	lint format frontend-lint frontend-format test test-watch test-cov test-file \
+	prisma-generate prisma-generate-orders-ms prisma-generate-products-ms \
+	db-orders-migrate-dev db-orders-migrate-deploy db-orders-migrate-status db-orders-studio \
+	db-products-migrate-dev db-products-migrate-deploy db-products-migrate-status db-products-push db-products-studio \
+	clean clean-deps clean-all

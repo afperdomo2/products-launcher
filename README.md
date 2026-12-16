@@ -1,205 +1,262 @@
 # 🚀 Products Launcher
 
-## 1. Configurar el proyecto
+<!-- Badges sin conectar. Cuando existan workflows y tests, reemplazar por los badges dinámicos:
+     CI: ![CI](https://github.com/afperdomo2/products-launcher/actions/workflows/ci.yml/badge.svg)
+     Cobertura: badge del servicio que publiques (Codecov/Coveralls) o job de cobertura. -->
+![CI](https://img.shields.io/badge/CI-pendiente-lightgrey)
+![Cobertura](https://img.shields.io/badge/cobertura-pendiente-lightgrey)
+![Licencia](https://img.shields.io/badge/licencia-PolyForm%20Noncommercial%201.0.0-blue)
+![Node.js](https://img.shields.io/badge/node-20.14.0-5FA04E?logo=nodedotjs&logoColor=white)
+![pnpm](https://img.shields.io/badge/pnpm-10.30.3-F69220?logo=pnpm&logoColor=white)
 
-### 1.1 Variables de entorno
+**Qué resuelve:** una tienda en línea con catálogo de productos, carrito, órdenes y cobro con PayPal en un solo sistema.
+**Para quién:** equipos y negocios que necesitan vender productos por internet y administrar su catálogo, pedidos y pagos.
 
-**Desarrollo:** crear `.env` con base en `.env.example`
+> **Guías del proyecto**
+> [Arquitectura y flujos](docs/ARCHITECTURE.md) · [Cómo contribuir](CONTRIBUTING.md) · [Runbook / operación](RUNBOOK.md) · [ADRs](docs/adr/README.md) · `make help`
+
+## 🧭 Contenido
+
+- [1. Requisitos](#requisitos)
+- [2. Arquitectura](#arquitectura)
+- [3. Capturas de pantalla](#capturas)
+- [4. Configurar el proyecto](#configuracion)
+- [5. Desarrollo local](#desarrollo)
+- [6. Base de datos (Prisma)](#base-de-datos)
+- [7. Build, calidad y tests](#build-calidad-tests)
+- [8. Producción: imágenes Docker y destino AWS](#produccion)
+- [9. Documentación](#documentacion)
+
+<a id="requisitos"></a>
+
+## 1. 📋 Requisitos
+
+| Herramienta | Versión | Uso |
+| --- | --- | --- |
+| [Node.js](https://nodejs.org/) | `20.14.0` | Runtime de las apps NestJS y build del frontend |
+| [pnpm](https://pnpm.io/) | `10.30.3` | Gestor de paquetes del workspace |
+| [Docker](https://www.docker.com/) + Compose | actual | Solo para NATS, PostgreSQL y MongoDB locales |
+
+Las versiones están fijadas en los Dockerfiles de producción; podés activarlas con `corepack enable`.
+
+```sh
+node -v && pnpm -v && docker compose version
+```
+
+<a id="arquitectura"></a>
+
+## 2. 🏗️ Arquitectura
+
+![Diagrama del entorno de desarrollo local de Products Launcher](docs/diagrams/development-environment.png)
+
+> Diagrama del entorno local de desarrollo: apps nativas en el host y NATS/PostgreSQL/MongoDB en Docker.
+> Variantes: [tema oscuro](docs/diagrams/development-environment-dark.png) ·
+> [HTML autocontenido](docs/diagrams/development-environment.html). Más detalle en
+> [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#entornos). Staging y producción en AWS (ECS + ECR + Terraform)
+> están pendientes a futuro.
+
+| Capa | Tecnologías |
+| --- | --- |
+| Frontend | Vue 3, Vite, Pinia, Vue Router |
+| Backend | NestJS 10, NATS, JWT |
+| Datos | MongoDB (`auth-ms`), PostgreSQL + Prisma (`orders-ms`), SQLite + Prisma (`products-ms`) |
+| Pagos | PayPal (API + webhooks) |
+| Contenedores / despliegue | `Dockerfile.prod` por servicio · AWS ECS + ECR + Terraform (pendiente) |
+
+<a id="capturas"></a>
+
+## 3. 📸 Capturas de pantalla
+
+> [!NOTE]
+> **Pendiente:** todavía no hay capturas de pantalla de la aplicación. Cuando estén disponibles se agregarán
+> en esta sección (catálogo, carrito, checkout con PayPal, órdenes, login/setup y administración de productos).
+
+<a id="configuracion"></a>
+
+## 4. ⚙️ Configurar el proyecto
+
+### 4.1 Variables de entorno
+
+| Archivo | Origen | Contenido |
+| --- | --- | --- |
+| `.env` | `.env.example` | Configuración y secretos de las apps (`JWT_SECRET`, `NATS_SERVERS`, PayPal, `BASE_URL`) |
+| `frontend/.env` | `frontend/.env.example` | Variables `VITE_*` que lee Vite en desarrollo |
 
 ```sh
 cp .env.example .env
+cp frontend/.env.example frontend/.env
+# o directamente: make env-dev
 ```
 
-**Producción:** crear `.env.production` con base en `.env.production.example`
+> [!IMPORTANT]
+> Completá manualmente en `.env` los valores sin default: `JWT_SECRET` (`openssl rand -hex 32`) y las
+> credenciales de PayPal (`PAYPAL_CLIENT_ID`, `PAYPAL_SECRET`).
+
+### 4.2 Instalación inicial
 
 ```sh
-cp .env.production.example .env.production
+make setup                      # .env + frontend/.env + pnpm install + clientes Prisma
+make infra-up                   # NATS :4222/:8222, PostgreSQL :5432, MongoDB :27018
+make db-orders-migrate-deploy   # aplica migraciones de orders-ms
+make db-products-push           # crea/sincroniza SQLite de products-ms
 ```
 
-## 2. 🐳 Docker
+<a id="desarrollo"></a>
 
-Construir los entornos
+## 5. 💻 Desarrollo local (recomendado: apps nativas + infra Docker)
 
-### 🚀Development
-
-**Construir las imágenes**
+`docker-compose.dev.yaml` levanta **solo infraestructura** (NATS, PostgreSQL y MongoDB). Las apps y el
+frontend corren nativas en el host con hot reload y debug.
 
 ```sh
-docker compose -f docker-compose.dev.yaml build
+# Día a día (elegí una opción)
+make dev-client-gateway         # un servicio en watch (en otra terminal: make frontend-dev)
+make dev-auth-ms                # auth-ms | dev-orders-ms | dev-payments-ms | dev-products-ms
+make dev                        # todos los servicios + frontend en paralelo
+make frontend-dev               # Vite en http://localhost:3010
+
+# Infraestructura
+make infra-ps
+make infra-logs SERVICE=nats-server
+make infra-down                 # conserva volúmenes; infra-down-v los borra (borra datos)
 ```
 
-**Ejecutar los contenedores**
+También sirven los scripts de pnpm directamente: `pnpm start:dev:<app>`, `pnpm frontend:dev`,
+`pnpm dev` (acepta `client-gateway`, `auth-ms`, `products-ms`, `orders-ms`, `payments-ms`, `frontend`
+y aliases como `gateway`, `auth`, `products`, `orders`, `payments`, `web`), `pnpm infra:up` / `pnpm infra:down`.
+
+### Servicios y URLs locales
+
+| Servicio | URL | Notas |
+| --- | --- | --- |
+| Frontend | <http://localhost:3010> | Vite dev server |
+| Client Gateway | <http://localhost:3000> | Swagger en `/api/docs` |
+| Payments MS | <http://localhost:3003> | Swagger en `/api/docs` |
+| Monitor NATS | <http://localhost:8222> | Estado del broker local |
+
+- Los scripts fijan por defecto `PORT` y `DATABASE_URL` locales de cada servicio: gateway `:3000`,
+  payments `:3003`, Mongo `mongodb://root:123456@localhost:27018/auth_db?authSource=admin`,
+  Postgres `postgresql://postgres:123456@localhost:5432/orders_db?schema=public`,
+  SQLite en `apps/products-ms/data/dev.db` (se puede sobreescribir exportando la variable en la shell).
+- Webhook de PayPal: `BASE_URL` en `.env` debe ser una URL pública HTTPS terminada en `/api`
+  (en local se puede usar ngrok para exponer el puerto `3003`). Las redirecciones post-pago usan
+  `FRONTEND_RETURN_URL` y `FRONTEND_CANCEL_URL`.
+
+<a id="base-de-datos"></a>
+
+## 6. 🗄️ Base de datos (Prisma)
+
+| Servicio | Motor | Acceso | Notas |
+| --- | --- | --- | --- |
+| `auth-ms` | MongoDB | Driver nativo `mongodb` | Colección `users`; no usa Prisma |
+| `orders-ms` | PostgreSQL | Prisma `@prisma/orders-client` | Migraciones en `prisma/migrations` |
+| `products-ms` | SQLite | Prisma `@prisma/products-client` | Auto-seed si la DB está vacía |
+
+Los clientes se generan en rutas no estándar (`node_modules/@prisma/products-client` y
+`node_modules/@prisma/orders-client`); tras un install limpio o cambio de schema:
 
 ```sh
-docker compose -f docker-compose.dev.yaml up
+make prisma-generate            # o pnpm prisma:generate
 ```
 
-**Construir e inmediatamente ejecutar (en un solo comando)**
+Targets disponibles (por defecto apuntan a la infra local; se pueden sobreescribir con
+`ORDERS_DATABASE_URL=...` / `PRODUCTS_DATABASE_URL=...`):
 
 ```sh
-docker compose -f docker-compose.dev.yaml up --build
+# orders-ms (PostgreSQL)
+make db-orders-migrate-deploy
+make db-orders-migrate-dev
+make db-orders-migrate-status
+make db-orders-studio
+
+# products-ms (SQLite)
+make db-products-push
+make db-products-migrate-deploy
+make db-products-studio
 ```
 
-### 📦 Production
+<a id="build-calidad-tests"></a>
 
-#### 1. Variables de entorno
-
-Copiar la plantilla y completar los valores reales:
+## 7. 🧪 Build, calidad y tests
 
 ```sh
-cp .env.production.example .env.production
+make build                      # compila los 5 microservicios (o make build-<app>)
+make frontend-build             # vue-tsc && vite build
+make lint                       # ESLint --fix sobre apps/ y libs/
+make format                     # Prettier sobre apps/ y libs/
+make frontend-lint
+make frontend-format
+make test                       # Jest
 ```
 
-Variables críticas a editar antes de desplegar:
+> [!NOTE]
+> Todavía no hay archivos `*.spec.ts` en el repo, por lo que `make test` falla con `No tests found`
+> hasta que se agreguen tests.
 
-| Variable                             | Descripción                                                       |
-| ------------------------------------ | ----------------------------------------------------------------- |
-| `JWT_SECRET`                         | Generar con `openssl rand -hex 32`                                |
-| `MONGO_INITDB_ROOT_PASSWORD`         | Contraseña segura para MongoDB                                    |
-| `POSTGRES_PASSWORD`                  | Contraseña segura para PostgreSQL                                 |
-| `USERS_MS_DATABASE_URL`              | Debe coincidir con usuario/contraseña de Mongo                    |
-| `ORDERS_MS_DATABASE_URL`             | Debe coincidir con usuario/contraseña de Postgres                 |
-| `PAYMENTS_MS_BASE_URL`               | URL pública HTTPS del servidor (necesaria para webhook de PayPal) |
-| `FRONTEND_RETURN_URL`                | URL del frontend tras pago exitoso                                |
-| `FRONTEND_CANCEL_URL`                | URL del frontend tras cancelar pago                               |
-| `PAYPAL_CLIENT_ID` / `PAYPAL_SECRET` | Credenciales de la app en PayPal Developer                        |
-| `VITE_PAYMENTS_URL`                  | URL pública de payments-ms accesible desde el browser             |
+`pnpm build` sin sufijo solo compila `client-gateway`; usá `pnpm build:<app>`
+(`client-gateway | auth-ms | products-ms | orders-ms | payments-ms`).
+Salida: `dist/apps/<app>/src/main.js`.
 
-> **Nota:** `PAYMENTS_MS_BASE_URL` requiere HTTPS accesible desde internet para recibir
-> el webhook de PayPal. En desarrollo local se puede usar [ngrok](https://ngrok.com/).
+<a id="produccion"></a>
 
-> **Importante — variables `VITE_*`:** Las variables con prefijo `VITE_` son **build-time**:
-> Vite las embebe en el bundle de JavaScript al construir la imagen. No se leen en runtime.
-> Si cambia el valor de `VITE_PAYMENTS_URL` (por ejemplo, al mover el servidor a otro dominio),
-> es necesario **rebuildar la imagen del frontend**:
->
-> ```sh
-> docker compose -f docker-compose.prod.yaml --env-file .env.production up --build -d frontend
-> ```
+## 8. 🚀 Producción: imágenes Docker y destino AWS
 
-#### 2. Construir y ejecutar
+> [!WARNING]
+> **Pendiente (a futuro):** el despliegue en **AWS ECS + ECR con Terraform** para staging/producción
+> todavía no está implementado. Los `Dockerfile.prod` de cada app (`apps/<app>/Dockerfile.prod`,
+> `frontend/Dockerfile.prod`) son multi-stage y ya están preparados como artefactos de esas imágenes.
 
-**Construir las imágenes y levantar en segundo plano:**
+### 8.1 Construir imágenes
 
 ```sh
-docker compose -f docker-compose.prod.yaml --env-file .env.production up --build -d
+# El contexto de build es siempre la raíz del repo
+docker build -f apps/auth-ms/Dockerfile.prod -t auth-ms .
+
+# Frontend: VITE_PAYMENTS_URL es build-time y se pasa como build-arg
+docker build -f frontend/Dockerfile.prod \
+  --build-arg VITE_PAYMENTS_URL=https://payments.example.com -t frontend .
 ```
 
-**Solo construir las imágenes:**
+### 8.2 Configuración y secretos
 
-```sh
-docker compose -f docker-compose.prod.yaml --env-file .env.production build
-```
+No hay `docker-compose.prod.yaml` ni `.env.production.example` en el repo: la configuración de
+staging/producción se gestionará con variables y `secrets` de ECS inyectados por Terraform.
+`.dockerignore` excluye `.env*`, `node_modules`, `dist`, datos locales y `.terraform`.
 
-**Ver logs en tiempo real:**
+| Variable | Propósito en producción |
+| --- | --- |
+| `JWT_SECRET` | Firma y verificación de JWT |
+| `NATS_SERVERS` | Endpoint(s) de NATS (lista separada por comas) |
+| `DATABASE_URL` | Conexión a MongoDB / PostgreSQL / SQLite según el servicio |
+| `BASE_URL` | URL pública HTTPS con `/api` para el webhook de PayPal |
+| `PAYPAL_BASE_URL` | `https://api-m.paypal.com` en staging/producción |
+| `PAYPAL_CLIENT_ID`, `PAYPAL_SECRET` | Credenciales de la app de PayPal |
+| `FRONTEND_RETURN_URL`, `FRONTEND_CANCEL_URL` | Redirecciones post-pago al frontend |
+| `VITE_PAYMENTS_URL` | URL pública de payments-ms; **build-time** del frontend |
 
-```sh
-docker compose -f docker-compose.prod.yaml --env-file .env.production logs -f
-```
+### 8.3 Migraciones y persistencia
 
-**Ver logs de un servicio específico:**
+- `orders-ms` ejecuta `prisma migrate deploy` en su `CMD` (el Dockerfile respalda y restaura el CLI de
+  Prisma alrededor del prune). En ECS conviene moverlo a una task one-off para evitar carreras entre tasks.
+- `products-ms` persiste SQLite en `/usr/src/app/data`; en Fargate requerirá EFS o migrar a una DB gestionada.
 
-```sh
-docker compose -f docker-compose.prod.yaml --env-file .env.production logs -f orders-ms
-```
+### 8.4 Pendientes AWS
 
-**Detener los contenedores (mantiene volúmenes y datos):**
+Healthchecks `/health`, Secrets Manager/SSM, Service Connect/Nginx, persistencia de `products-ms`, NATS y
+Mongo gestionados, Terraform y CI/CD: ver [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#destino-aws).
 
-```sh
-docker compose -f docker-compose.prod.yaml --env-file .env.production down
-```
+<a id="documentacion"></a>
 
-**Detener y eliminar volúmenes (borra todos los datos):**
+## 9. 📚 Documentación
 
-```sh
-docker compose -f docker-compose.prod.yaml --env-file .env.production down -v
-```
-
-#### 3. Puertos expuestos en producción
-
-| Puerto | Servicio                            |
-| ------ | ----------------------------------- |
-| `80`   | Frontend (Vue 3 + Nginx)            |
-| `3000` | Client Gateway (API REST)           |
-| `3003` | Payments MS (REST — acceso directo) |
-
-El resto de servicios (NATS, bases de datos, microservicios internos) solo son accesibles dentro de la red interna de Docker.
-
-> **Nota:** `payments-ms` se expone directamente al host porque es una aplicación híbrida (REST + NATS). El frontend lo llama en el puerto 3003 usando `VITE_PAYMENTS_URL`, sin pasar por el client-gateway.
-
-#### 4. Migraciones de base de datos
-
-Las migraciones de PostgreSQL (`orders-ms`) se ejecutan **automáticamente** al iniciar el contenedor vía `prisma migrate deploy`. No es necesario correrlas manualmente.
-
-Para `products-ms` (SQLite), la base de datos se inicializa automáticamente en el primer arranque y se persiste en el volumen `products_data`.
-
-#### 5. Redesplegar un servicio individual
-
-Cuando solo hay cambios en un microservicio, no es necesario rebuildar todo el stack. Usá el nombre del servicio como argumento:
-
-```sh
-# Sintaxis general
-docker compose -f docker-compose.prod.yaml --env-file .env.production up --build -d <servicio>
-```
-
-**Ejemplos por servicio:**
-
-```sh
-# Frontend (Vue 3 + Nginx)
-docker compose -f docker-compose.prod.yaml --env-file .env.production up --build -d frontend
-
-# Client Gateway
-docker compose -f docker-compose.prod.yaml --env-file .env.production up --build -d client-gateway
-
-# Auth microservice
-docker compose -f docker-compose.prod.yaml --env-file .env.production up --build -d auth-ms
-
-# Products microservice
-docker compose -f docker-compose.prod.yaml --env-file .env.production up --build -d products-ms
-
-# Orders microservice
-docker compose -f docker-compose.prod.yaml --env-file .env.production up --build -d orders-ms
-
-# Payments microservice
-docker compose -f docker-compose.prod.yaml --env-file .env.production up --build -d payments-ms
-```
-
-> Docker solo rebuildeará la imagen del servicio indicado y reiniciará ese contenedor, dejando el resto intacto.
-
-### ☁️ Cloud
-
-Subir una imagen de producción, a la nube (Dockerhub, Azure Register Container, etc)
-
-```sh
-# Acceder al microservicio a subir
-cd auth-ms
-
-# Crear la imagen de producción
-docker build -f Dockerfile.prod -t auth-ms .
-
-# Etiqueta la imagen 'auth-ms' para el registro al que se va a subir (puede ser dockerhub)
-docker tag auth-ms tiendamicroserviciosnest.azurecr.io/auth-ms
-
-# También se puede crear la imagen directamente con el nombre a usar en el registro, para evitar renombrar la imagen
-docker build -f Dockerfile.prod -t tiendamicroserviciosnest.azurecr.io/auth-ms .
-
-# Iniciar sesión en Azure (tener instalado CLI de Azure y CLI de Docker)
-az login
-
-## Inicia sesión en el registro de contenedores de Azure con el nombre especificado.
-az acr login --name tiendamicroserviciosnest
-
-## Sube la imagen al registro de contenedores de Azure.
-docker push tiendamicroserviciosnest.azurecr.io/auth-ms
-```
-
-## 3. 📚Links y documentación
-
-- Client gateway:
-  <http://localhost:3000/api/docs>
-
-- Payments:
-  <http://localhost:3003/api/docs>
-
-- NATS monitor:
-  <http://localhost:8222>
+| Recurso | Enlace |
+| --- | --- |
+| Arquitectura y flujos | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| Diagrama del entorno (HTML) | [docs/diagrams/development-environment.html](docs/diagrams/development-environment.html) |
+| Cómo contribuir y proceso de PR | [CONTRIBUTING.md](CONTRIBUTING.md) |
+| Operación e incidentes | [RUNBOOK.md](RUNBOOK.md) |
+| Decisiones de arquitectura (ADRs) | [docs/adr/README.md](docs/adr/README.md) |
+| Licencia | [LICENSE](LICENSE) — PolyForm Noncommercial 1.0.0 |
+| Swagger del gateway | <http://localhost:3000/api/docs> |
+| Swagger de payments | <http://localhost:3003/api/docs> |
+| Monitor NATS | <http://localhost:8222> |

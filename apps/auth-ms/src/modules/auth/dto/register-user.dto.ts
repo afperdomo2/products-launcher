@@ -21,13 +21,12 @@ export class RegisterUserDto {
     {
       minLength: 8,
       minLowercase: 0,
-      minUppercase: 1,
-      minNumbers: 1,
+      minUppercase: 0,
+      minNumbers: 0,
       minSymbols: 0,
     },
     {
-      message:
-        'The password should contain at least 1 uppercase character, 1 number and should be at least 8 characters long.',
+      message: 'La contraseña debe tener al menos 8 caracteres.',
     },
   )
   readonly password: string;

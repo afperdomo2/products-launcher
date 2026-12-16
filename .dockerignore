@@ -1,15 +1,47 @@
-dist/
-node_modules/
+# Contexto de build limpio y reproducible (local y CI/ECR).
+# Evita mandar secretos (.env), dependencias locales y datos al build context.
+
+.git
+.gitignore
+.agents
+
+**/node_modules
+node_modules
+**/.pnpm-store
+.pnpm-store
+
+dist
+**/dist
+coverage
+**/coverage
+frontend/dist
+
+# Variables de entorno locales (nunca deben entrar en una imagen)
 .env
 .env.*
-.vscode/
-.git/
-.DS_Store
-**/*.log
-**/node_modules/
-**/dist/
-**/.cache/
-**/.turbo/
-**/.next/
-frontend/node_modules/
-apps/**/node_modules/
+**/.env
+**/.env.*
+
+# Datos locales de desarrollo
+apps/products-ms/data
+**/*.db
+**/*.db-journal
+**/*.db-wal
+**/*.db-shm
+**/mongo_data
+**/postgres_data
+
+# Terraform (futuro)
+.terraform
+**/.terraform
+*.tfstate
+*.tfstate.*
+
+# Artefactos y ruido
+*.log
+**/.DS_Store
+.vscode
+.idea
+**/.cache
+**/.turbo
+**/.next

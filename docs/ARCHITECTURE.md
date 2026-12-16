@@ -1,0 +1,447 @@
+<h1 id="arquitectura" title="Arquitectura — Products Launcher (monorepo NestJS + NATS + Vue 3)">Arquitectura — Products Launcher</h1>
+
+Monorepo **pnpm** con microservicios **NestJS** comunicados por **NATS** y una SPA **Vue 3 + Vite**.
+Solo `client-gateway` y `payments-ms` exponen HTTP; el resto consume mensajes NATS y persiste en su propia base.
+
+> **Estado:** hoy existe únicamente el **entorno de desarrollo local**. Staging y producción están
+> **pendientes (a futuro)** y se desplegarán en **AWS (ECS + ECR + Terraform)**; ver [sección 8](#destino-aws).
+> El diagrama y las decisiones actuales buscan no generar deuda al migrar.
+
+---
+
+<h1 id="entornos" title="Entornos: diagrama del entorno de desarrollo local y nota de producción futura">1. Entornos</h1>
+
+![Diagrama del entorno de desarrollo local de Products Launcher](diagrams/development-environment.png)
+
+> Variantes del diagrama: [PNG tema oscuro](diagrams/development-environment-dark.png) ·
+> [HTML autocontenido con tema claro/oscuro](diagrams/development-environment.html).
+
+### Resumen de entornos
+
+| Entorno | Estado | Dónde corre | Cómo se opera |
+| --- | --- | --- | --- |
+| **Desarrollo local** | Activo | Apps nativas en el host (watch/debug) + NATS, PostgreSQL y MongoDB en Docker | `make infra-up` + `make dev` / `make dev-<app>` / `make frontend-dev` |
+| **Staging** | **Pendiente (a futuro)** | AWS ECS + ECR + Terraform | A definir (ver [sección 8](#destino-aws)) |
+| **Producción** | **Pendiente (a futuro)** | AWS ECS + ECR + Terraform | A definir (ver [sección 8](#destino-aws)) |
+
+<!-- PENDIENTE (a futuro): entornos staging y producción en AWS con ECS + ECR + Terraform. -->
+
+**Qué muestra el diagrama de desarrollo:**
+
+- **Host (apps nativas con pnpm):** `frontend` (Vue 3 + Vite en `:3010`), `client-gateway` (`:3000`),
+  `payments-ms` (REST `:3003` + NATS) y los microservicios NATS `auth-ms`, `products-ms` y `orders-ms`.
+  `products-ms` usa un archivo SQLite local (`apps/products-ms/data/dev.db`).
+- **Docker (`docker-compose.dev.yaml`, solo infraestructura):** NATS (`:4222` / monitor `:8222`),
+  PostgreSQL (`:5432`, `orders_db`) y MongoDB (`:27018`, `auth_db`).
+- **Flujo principal:** el browser entra al frontend, Vite proxea `/api` al gateway y este habla con los
+  microservicios por NATS; el browser también llama directo a `payments-ms` para pagos y este a la API
+  sandbox de PayPal.
+
+### 1.1 Puertos y URLs locales
+
+| Recurso | Valor por defecto |
+| --- | --- |
+| Frontend (Vite dev) | `http://localhost:3010` (proxy `/api` → `http://localhost:3000`) |
+| `client-gateway` | `http://localhost:3000` · Swagger `/api/docs` |
+| `payments-ms` | `http://localhost:3003` · Swagger `/api/docs` (en la imagen prod escucha `:3000`) |
+| NATS | `nats://localhost:4222` · monitor `http://localhost:8222` |
+| PostgreSQL (`orders-ms`) | `localhost:5432` (`orders_db`, usuario `postgres`) |
+| MongoDB (`auth-ms`) | `localhost:27018` (`auth_db`, usuario `root`) |
+
+### 1.2 Nota de producción (pendiente / a futuro)
+
+> **Producción todavía no está implementada.** No hay `docker-compose.prod.yaml` ni
+> `.env.production.example` en el repo; los `Dockerfile.prod` se conservan como artefactos para construir
+> imágenes que se publicarán en **ECR** y correrán en **ECS** con **Terraform** (staging/producción).
+> El detalle del modelo objetivo y los pendientes está en la [sección 8](#destino-aws).
+
+---
+
+<h1 id="aplicaciones" title="Aplicaciones y componentes: apps, librerías compartidas y responsabilidades">2. Aplicaciones y componentes</h1>
+
+### Aplicaciones
+
+| Ruta | Rol | Transporte / HTTP | Persistencia | Swagger |
+| --- | --- | --- | --- | --- |
+| `apps/client-gateway` | BFF/API REST `/api`; valida JWT delegando en `auth-ms` (`JwtAuthGuard` → `auth.verify.user`), adjunta `user`/`token` y mapea `RpcException` a HTTP con `RpcCustomExceptionFilter` | HTTP `:3000` (`PORT`) | — | `/api/docs` |
+| `apps/auth-ms` | Registro/login, setup del primer usuario y verificación de JWT (`JWT_SECRET`, expiración 2h) | Solo NATS | MongoDB colección `users` con driver nativo `mongodb` (no Prisma) | — |
+| `apps/products-ms` | CRUD de productos, auto-seed si la DB está vacía y validación de disponibilidad/stock para órdenes | Solo NATS | SQLite + Prisma (`@prisma/products-client`) | — |
+| `apps/orders-ms` | Creación/gestión de órdenes, ítems y `PaidOrder`; escucha eventos de pago | Solo NATS (+ evento) | PostgreSQL + Prisma (`@prisma/orders-client`) | — |
+| `apps/payments-ms` | App híbrida REST + NATS: crea órdenes en PayPal, captura pagos, webhook y CRUD de webhooks; CORS habilitado | HTTP `:3003` host (imagen prod `:3000`) + NATS | — | `/api/docs` |
+| `frontend` | SPA Vue 3 + Pinia + Vue Router; clientes axios en `src/api`; token en `localStorage` | Vite `:3010` dev; imagen `nginx:alpine` `:80` (futuro ECS) | — | — |
+
+### Librerías compartidas
+
+| Ruta | Alias | Responsabilidad |
+| --- | --- | --- |
+| `libs/common` | `@app/common` | `Services` enum, DTOs, enums (`OrderStatus`), `RpcCustomExceptionFilter` |
+| `libs/config` | `@app/config` | Validación base con Joi de `PORT` y `NATS_SERVERS`; expone `envs` |
+| `libs/nats` | `@app/nats` | `NatsModule`: `ClientsModule` con `Services.NATS_SERVICE` usando `envs.natsServers` |
+
+Cada app importa `NatsModule` en su módulo de transporte e inyecta el cliente con
+`@Inject(Services.NATS_SERVICE)` (`payments-ms` usa `src/transport/`, las demás `src/modules/transports/`).
+La configuración se valida al arrancar con Joi en `apps/<app>/src/config/envs.config.ts`: si falta una
+variable requerida, el proceso falla.
+
+---
+
+<h1 id="comunicacion" title="Comunicación y flujos: patrones NATS, compra, autenticación y contratos HTTP">3. Comunicación y flujos</h1>
+
+### 3.1 Patrones NATS
+
+Los patrones no son uniformes entre servicios (importante al agregar mensajes nuevos):
+
+| Servicio | Patrones |
+| --- | --- |
+| `auth-ms` | `authRegister`, `auth.setup`, `auth.hasSystemUser`, `auth.login.user`, `auth.verify.user` (el token viaja como string) |
+| `products-ms` | Objetos `{ cmd: 'create' \| 'findAll' \| 'findOne' \| 'update' \| 'remove' \| 'validateProducts' }` |
+| `orders-ms` | `'create'`, `'findAll'`, `'findOne'`, `'changeStatus'`; evento `@EventPattern('payment.created')` |
+| `payments-ms` | Mensaje `'create.order'`; emite `'payment.created'` hacia `orders-ms` |
+
+`NATS_SERVERS` admite una lista separada por comas (`nats://host1:4222,nats://host2:4222`); se convierte en array al validar.
+
+### 3.2 Flujo de compra
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant B as Browser (SPA)
+    participant G as client-gateway
+    participant O as orders-ms
+    participant P as products-ms
+    participant Y as payments-ms
+    participant PP as PayPal
+    participant N as NATS
+
+    B->>G: POST /api/orders (JWT)
+    G->>N: NATS create (orders-ms)
+    O->>N: NATS {cmd: validateProducts}
+    N->>P: validateProducts
+    P-->>O: productos válidos
+    O->>N: NATS create.order (payments-ms)
+    Y->>PP: crea orden de pago
+    Y-->>O: id/url de pago
+    O-->>B: orden PENDING + datos de pago
+    B->>PP: usuario paga en PayPal
+    PP->>Y: POST /api/payments/payment-notification (webhook)
+    Y->>N: emite payment.created
+    N->>O: @EventPattern('payment.created')
+    O->>O: marca orden PAID/paid y crea PaidOrder
+```
+
+- `payments-ms` se llama **directo** desde el browser (`VITE_PAYMENTS_URL`, `:3003`), sin pasar por el gateway.
+- El webhook de PayPal requiere una URL pública HTTPS (`BASE_URL`; en local suele usarse ngrok).
+- Las redirecciones post-pago usan `FRONTEND_RETURN_URL` y `FRONTEND_CANCEL_URL`.
+
+### 3.3 Autenticación y setup inicial
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant B as Browser
+    participant FE as SPA Vue
+    participant G as client-gateway
+    participant A as auth-ms
+
+    B->>G: POST /api/auth/login
+    G->>A: NATS auth.login.user
+    A-->>G: token JWT (2h)
+    G-->>B: token
+    B->>G: request protegida (Authorization: Bearer)
+    G->>A: NATS auth.verify.user(token)
+    A-->>G: usuario válido
+    G->>G: adjunta user/token y continúa
+```
+
+Si no existe un usuario de sistema, la SPA consulta `GET /api/auth/has-system-user` y el router
+fuerza `/setup`; `POST /api/auth/setup` crea el primer usuario.
+
+### 3.4 Superficie HTTP
+
+| Servicio | Endpoints principales |
+| --- | --- |
+| `client-gateway` (`/api`) | `auth`: `POST /auth/register`, `POST /auth/login`, `GET /auth/has-system-user`, `POST /auth/setup`, `GET /auth/verify` · `products`: `POST/GET /products`, `GET/PATCH/DELETE /products/:id` (JWT) · `orders`: `POST/GET /orders`, `GET /orders/status/:status`, `GET/PATCH /orders/:id` (JWT) · Swagger en `/api/docs` |
+| `payments-ms` (`/api/payments`) | `POST /create-order`, `GET /complete-order`, `GET /cancel-order`, `POST /payment-notification` (webhook PayPal), `POST/GET /webhooks`, `DELETE /webhooks/:id` · Swagger en `/api/docs` |
+
+Los microservicios `auth-ms`, `products-ms` y `orders-ms` no exponen HTTP: solo consumen NATS.
+
+---
+
+<h1 id="configuracion" title="Configuración y variables de entorno: contrato Joi, .env local y resolución por entorno">4. Configuración y variables de entorno</h1>
+
+### 4.1 Contrato de variables
+
+Cada app valida sus variables con Joi al importar `envs.config.ts`. Las apps cargan `.env` de la raíz con
+`dotenv/config` (no sobreescribe variables ya presentes en `process.env`).
+
+| App | Variables requeridas por su schema | Notas |
+| --- | --- | --- |
+| `client-gateway` | `PORT`, `NATS_SERVERS` | `PORT` es el puerto HTTP |
+| `auth-ms` | `PORT`, `JWT_SECRET`, `NATS_SERVERS`, `DATABASE_URL` | `DATABASE_URL` = MongoDB |
+| `products-ms` | `PORT`, `DATABASE_URL`, `NATS_SERVERS` | `DATABASE_URL` = SQLite (`file:...`) |
+| `orders-ms` | `PORT`, `DATABASE_URL`, `NATS_SERVERS` | `DATABASE_URL` = PostgreSQL |
+| `payments-ms` | `PORT`, `NATS_SERVERS`, `BASE_URL`, `FRONTEND_RETURN_URL`, `FRONTEND_CANCEL_URL`, `PAYPAL_BASE_URL`, `PAYPAL_CLIENT_ID`, `PAYPAL_SECRET` | `BASE_URL` debe ser URL pública HTTPS con `/api` para el webhook |
+| `frontend` | `VITE_PAYMENTS_URL` (build-time), `VITE_API_TARGET` (solo dev config) | Vite lee `frontend/.env`; en dev `VITE_PAYMENTS_URL` cae a `http://localhost:3003` |
+
+- `PORT` es exigido por Joi en los microservicios aunque no escuchen HTTP (solo gateway y payments hacen
+  `listen`; auth/products/orders usan transporte NATS). `libs/config` valida `PORT` y `NATS_SERVERS` en
+  cualquier proceso que importe `@app/config` (por ejemplo `NatsModule`).
+- Las variables `VITE_*` son **build-time**: Vite las embebe en el bundle al compilar el frontend; si
+  cambian, hay que rebuildar la imagen/artefacto del frontend.
+- En `.env.example` las credenciales manuales están **vacías** a propósito: `JWT_SECRET`
+  (`openssl rand -hex 32`) y `PAYPAL_CLIENT_ID` / `PAYPAL_SECRET` se cargan manualmente. `make env-dev`
+  copia `.env.example` → `.env` y `frontend/.env.example` → `frontend/.env` sin sobrescribir.
+
+### 4.2 Cómo se resuelven por entorno
+
+| Contexto | Quién aporta URLs, puertos y secretos | `.env` raíz |
+| --- | --- | --- |
+| **Desarrollo local** (activo) | Los scripts de `package.json` y el `Makefile` fijan por defecto `PORT` y `DATABASE_URL` locales (auth/orders/products) apuntando a `localhost`; se pueden sobreescribir exportando la variable en la shell. `docker-compose.dev.yaml` solo define infraestructura con credenciales fijas de dev | Aporta `NATS_SERVERS=nats://localhost:4222`, `JWT_SECRET` y config PayPal (`BASE_URL`, etc.) |
+| **AWS ECS** (futuro) | Variables de entorno y `secrets` por *task definition*, inyectadas por Terraform; endpoints de RDS/Mongo/NATS y Service Connect/Cloud Map | No existe `.env` en la imagen (ver `.dockerignore`) |
+
+Motivo del diseño: un único `.env` raíz no puede servir a todos los servicios porque variables como
+`DATABASE_URL` o `PORT` toman valores distintos por servicio. Por eso los valores locales por servicio
+viven en los scripts/Makefile y, en AWS, cada task definition inyectará los suyos.
+
+---
+
+<h1 id="desarrollo" title="Desarrollo local: setup, comandos Makefile, scripts y resolución de problemas">5. Desarrollo local</h1>
+
+### 5.1 Setup y día a día
+
+```sh
+# Primera vez
+make setup                      # .env + frontend/.env + pnpm install + prisma generate
+make infra-up                   # NATS, PostgreSQL y MongoDB en Docker
+make db-orders-migrate-deploy   # aplica migraciones de orders-ms
+make db-products-push           # crea/sincroniza SQLite de products-ms
+
+# Día a día (elegí una opción)
+make dev-client-gateway         # un servicio en watch (en otra terminal: make frontend-dev)
+make dev                        # los 5 microservicios + frontend en paralelo
+make frontend-dev               # Vite en :3010
+pnpm dev                        # equivalente con script raíz (acepta servicios/aliases)
+pnpm dev gateway auth-ms web    # solo algunos (aliases: gateway, auth, products, orders, payments, web)
+make dev-auth-ms                # auth-ms | dev-orders-ms | dev-payments-ms | dev-products-ms
+
+# Infraestructura
+make infra-ps
+make infra-logs SERVICE=nats-server
+make infra-down                 # conserva volúmenes; infra-down-v los borra (borra datos)
+```
+
+### 5.2 `scripts/dev.mjs` y `pnpm dev`
+
+`scripts/dev.mjs` es un lanzador Node sin dependencias que ejecuta en paralelo los scripts de `package.json`
+(`start:dev:*` y `frontend:dev`) cuando se corre `pnpm dev` o `make dev`:
+
+- Sin argumentos levanta todos los servicios y el frontend; con argumentos levanta solo los indicados
+  (valida nombres desconocidos, traduce aliases y deduplica).
+- Prefija y colorea cada línea de log con `[servicio]`; propaga `SIGINT`/`SIGTERM` a los hijos y los
+  termina con `SIGKILL` si no salen en 3 segundos.
+- Si un proceso falla, corta el resto y devuelve ese código de salida.
+- **No levanta infraestructura**: requiere `make infra-up` / `pnpm infra:up` antes.
+
+### 5.3 Referencia de `Makefile`
+
+| Grupo | Targets principales |
+| --- | --- |
+| Entorno | `help`, `env-dev`, `install`, `setup` |
+| Infra Docker | `infra-up`, `infra-down`, `infra-down-v`, `infra-ps`, `infra-logs` |
+| Apps | `dev`, `dev-auth-ms`, `dev-client-gateway`, `dev-orders-ms`, `dev-payments-ms`, `dev-products-ms`, `frontend-dev`, `frontend-preview` |
+| Builds | `build`, `build-all`, `build-auth-ms`, `build-client-gateway`, `build-orders-ms`, `build-payments-ms`, `build-products-ms`, `frontend-build` |
+| Calidad | `lint`, `format`, `frontend-lint`, `frontend-format`, `test`, `test-watch`, `test-cov`, `test-file` |
+| Prisma | `prisma-generate`, `prisma-generate-orders-ms`, `prisma-generate-products-ms`, `db-orders-*`, `db-products-*` |
+| Limpieza | `clean`, `clean-deps`, `clean-all` |
+
+`make help` lista todos con su descripción. Variables sobreescribibles: `SERVICE`, `PNPM`,
+`DOCKER_COMPOSE`, `ORDERS_DATABASE_URL` y `PRODUCTS_DATABASE_URL`.
+
+### 5.4 Notas rápidas
+
+- `make setup` no levanta infraestructura; los pasos de infra están separados para poder correr sin Docker
+  si ya tenés los servicios. También crea `apps/products-ms/data` para SQLite.
+- Los targets `make db-*` usan `ORDERS_DATABASE_URL` / `PRODUCTS_DATABASE_URL` con defaults locales; se
+  pueden sobreescribir por línea de comandos.
+- `make infra-down` conserva volúmenes; `make infra-down-v` borra los datos locales. Los puertos del compose
+  son configurables por variables (`NATS_PORT`, `NATS_MONITOR_PORT`, `ORDERS_PG_PORT`, `USERS_MONGO_PORT`).
+- Los clientes Prisma se regeneran con `make prisma-generate` (o `pnpm prisma:generate`) tras un install
+  limpio o cambio de schema; `auth-ms` no usa Prisma.
+- Para Docker solo hay imágenes de producción (`Dockerfile.prod`): no existe `Dockerfile.dev` ni compose
+  con las apps. El contexto de build es la **raíz** del repo (ver [sección 7](#contenedores)).
+
+---
+
+<h1 id="datos" title="Datos y persistencia: MongoDB, PostgreSQL, SQLite, Prisma y migraciones">6. Datos y persistencia</h1>
+
+| Servicio | Motor | Acceso / ORM | Ubicación local por defecto |
+| --- | --- | --- | --- |
+| `auth-ms` | MongoDB | Driver nativo `mongodb` (colección `users`) | `mongodb://root:123456@localhost:27018/auth_db?authSource=admin` |
+| `orders-ms` | PostgreSQL | Prisma `@prisma/orders-client` (`Order`, `OrderItem`, `PaidOrder`) | `postgresql://postgres:123456@localhost:5432/orders_db?schema=public` |
+| `products-ms` | SQLite | Prisma `@prisma/products-client` (`Product`) | `file:<repo>/apps/products-ms/data/dev.db` |
+
+- **Prisma – clientes custom:** los clientes se generan en rutas no estándar
+  (`node_modules/@prisma/products-client` y `node_modules/@prisma/orders-client`) definidas por
+  `generator client.output`; importar desde esos paquetes, no desde `@prisma/client`. `pnpm prisma:generate`
+  genera solo orders y products (auth no usa Prisma).
+- **Migraciones:** `orders-ms` y `products-ms` tienen `prisma/migrations`. En desarrollo local se usan
+  `make db-orders-migrate-deploy` y `make db-products-push`; en las imágenes `Dockerfile.prod`,
+  `orders-ms` respalda y restaura el CLI de Prisma alrededor de `pnpm prune --prod` para ejecutar
+  `prisma migrate deploy` en runtime (no quitar ese hack sin reemplazar la estrategia).
+- **Seed:** `products-ms` hace auto-seed de productos si la tabla está vacía al iniciarse.
+- **Imágenes:** ambos clientes Prisma se generan con
+  `binaryTargets = ["native", "linux-musl-openssl-3.0.x"]` (Alpine).
+- **SQLite:** en contenedor la DB vive en `/usr/src/app/data`; en Fargate el filesystem es efímero, por lo
+  que a futuro habrá que usar EFS o migrar a una DB gestionada (ver [sección 8](#destino-aws)).
+
+---
+
+<h1 id="contenedores" title="Contenedores y artefactos: Docker Compose de infraestructura, Dockerfile.prod y .dockerignore">7. Contenedores y artefactos</h1>
+
+- **`docker-compose.dev.yaml` contiene solo infraestructura** para desarrollo: NATS, PostgreSQL y MongoDB,
+  con healthchecks, volúmenes persistentes, puertos configurables y credenciales fijas de desarrollo.
+  Las apps corren nativas en el host (el diagrama de la [sección 1](#entornos) muestra la topología).
+- **Solo hay `Dockerfile.prod` por servicio** (`apps/<app>/Dockerfile.prod`, `frontend/Dockerfile.prod`);
+  se eliminaron los `Dockerfile.dev` y el compose de apps/producción. Son multi-stage
+  (`node:20.14.0-alpine3.20`, pnpm `10.30.3`), compilan Nest (`pnpm build:<app>`) o Vite (`pnpm build`) y
+  dejan una imagen final liviana (`USER node` en backends, `nginx:alpine` en frontend).
+- **Contexto de build siempre la raíz del repo.** Ejemplos:
+
+  ```sh
+  docker build -f apps/auth-ms/Dockerfile.prod -t auth-ms .
+  docker build -f frontend/Dockerfile.prod --build-arg VITE_PAYMENTS_URL=https://payments.example.com -t frontend .
+  ```
+
+  El fallback `cd <app> && docker build .` no funciona porque los Dockerfiles copian archivos del workspace.
+- **`.dockerignore` raíz** excluye `.env*`, `node_modules`, `dist`, `coverage`, datos locales (`*.db`,
+  `apps/products-ms/data`, etc.) y `.terraform`, para no filtrar secretos/datos al build context ni a capas
+  de imagen.
+- **Frontend prod:** `frontend/Dockerfile.prod` inyecta `VITE_PAYMENTS_URL` como `ARG`/`ENV` en build;
+  Nginx sirve la SPA, cachea assets con hash y proxea `/api/` a `http://client-gateway:3000`.
+
+---
+
+<h1 id="destino-aws" title="Destino AWS (pendiente / futuro): ECS + ECR + Terraform, configuración y riesgos">8. Destino AWS: ECS + ECR + Terraform (staging/producción)</h1>
+
+<!-- PENDIENTE (a futuro): implementar Terraform/CI-CD y entornos staging y producción en AWS. -->
+
+> **Futuro — aún no implementado en este repositorio.** Esta sección fija el modelo objetivo y las
+> implicancias que el código actual ya debe respetar.
+
+### 8.1 Modelo objetivo
+
+```mermaid
+flowchart TB
+    Users[Usuarios] --> ALB[ALB público / HTTPS]
+    ALB -->|/| FENginx[ECS: frontend Nginx]
+    ALB -->|/api| GW[ECS: client-gateway]
+    ALB --> PAYAPI[ECS: payments-ms<br/>endpoint público / dominio]
+    FENginx -.->|/api Service Connect| GW
+    PAYAPI --> PAYPAL[PayPal webhook / API]
+    subgraph Privado[Subredes privadas]
+        GW
+        AUTH[auth-ms]
+        PROD[products-ms]
+        ORD[orders-ms]
+        PAYAPI
+        NATS[NATS en ECS<br/>Service Connect / Cloud Map]
+        RDS[(RDS PostgreSQL)]
+        MONGO[(Mongo gestionado<br/>Atlas / DocumentDB / ECS)]
+    end
+    GW --> NATS
+    AUTH --> NATS
+    PROD --> NATS
+    ORD --> NATS
+    PAYAPI --> NATS
+    AUTH --> MONGO
+    ORD --> RDS
+    PROD --> STORE[(EFS o DB gestionada<br/>a definir)]
+    ECR[ECR: una imagen por servicio] -.-> GW & AUTH & PROD & ORD & PAYAPI & FENginx
+```
+
+- **ECR:** un repositorio por servicio (gateway, auth, products, orders, payments, frontend), tags
+  inmutables (idealmente SHA de git). CI construye una vez y Terraform/ECS referencia la imagen; staging y
+  prod deberían usar la misma imagen promovida cuando sea posible, variando solo variables/secrets.
+- **ECS (Fargate o EC2, a decidir):** task definition + service por componente. Solo `frontend`,
+  `client-gateway` y `payments-ms` necesitan exposición HTTP/ALB; `auth-ms`, `products-ms` y `orders-ms`
+  no hacen `listen` HTTP (solo NATS), por lo que no requieren target group ni puerto publicado.
+- **Terraform:** red/VPC, ALB, ECR, ECS, IAM, security groups, Service Connect/Cloud Map,
+  Secrets Manager/SSM, RDS/Mongo, DNS/TLS y alarmas. Entornos separados (staging/prod) con estado remoto y
+  módulos compartidos. No hay código Terraform en el repo todavía.
+- **CI/CD objetivo:** build de `Dockerfile.prod` → push a ECR con tag inmutable → plan/apply de Terraform
+  → despliegue ECS. Staging podría promoverse luego a prod con la misma imagen.
+
+### 8.2 Configuración y secretos en ECS
+
+- Nada de `.env` dentro de imágenes: las task definitions inyectan `environment` y `secrets` (Secrets
+  Manager/SSM) para `DATABASE_URL`, `JWT_SECRET`, `PAYPAL_CLIENT_ID/SECRET`, etc.
+- `NATS_SERVERS` y URLs de bases pasan a apuntar a los endpoints gestionados/Service Connect (siguen siendo
+  variables; el código no hardcodea hosts).
+- `BASE_URL` de `payments-ms` debe ser la URL pública HTTPS del endpoint de pagos (para el webhook de
+  PayPal); `FRONTEND_RETURN_URL`/`FRONTEND_CANCEL_URL` apuntan al dominio del frontend.
+- `VITE_PAYMENTS_URL` es build-time: o se construye una imagen de frontend por entorno con el `ARG`
+  correspondiente (staging/prod), o se migra a configuración runtime servida por Nginx (`config.js`).
+  Decidir antes de Terraform.
+- `frontend/nginx.conf` apunta a `http://client-gateway:3000`. En ECS debe resolverse vía
+  **Service Connect/Cloud Map** con nombre `client-gateway` (proxy estable) o moverse el ruteo `/api` al
+  ALB. Nginx resuelve DNS al iniciar; evitar depender de IPs de tasks.
+
+### 8.3 Riesgos y pendientes antes de producción AWS
+
+| Tema | Estado actual | Acción futura |
+| --- | --- | --- |
+| Terraform / CI-CD | No existe infraestructura como código ni pipeline en el repo | Crear módulos Terraform (red, ALB, ECR, ECS, IAM, secretos, DBs) y workflow de build/push a ECR |
+| Healthchecks ALB/ECS | No existen endpoints `/health` en gateway/payments | Agregar endpoint de salud HTTP y configurar `healthCheck` de ALB y ECS |
+| Migraciones `orders-ms` | `CMD` ejecuta `prisma migrate deploy` al arrancar cada task | Mover a una task one-off en el pipeline de deploy para evitar carreras con múltiples tasks |
+| Persistencia `products-ms` | SQLite en archivo local | En Fargate el almacenamiento es efímero: usar EFS o migrar a DB gestionada (evaluar) |
+| MongoDB `auth-ms` | Contenedor en `docker-compose.dev.yaml` | Definir Atlas, DocumentDB o MongoDB en ECS con security groups; usar `DATABASE_URL` con TLS/`authSource` adecuado |
+| NATS | Contenedor en `docker-compose.dev.yaml` | Definir NATS gestionado/en ECS con Service Connect o reemplazo por SNS/SQS (implica cambiar patrones NATS) |
+| Observabilidad | `Logger` de Nest a stdout/stderr | Enviar logs a CloudWatch Logs; agregar métricas/trazas si se requiere |
+| Secretos | `.env` local (nunca en imágenes) | Secrets Manager/SSM + IAM least privilege; `.dockerignore` ya bloquea `.env*` en builds |
+| Frontend build-time | `VITE_*` embebidas | Definir estrategia por entorno (build por ambiente o config runtime) |
+
+---
+
+<h1 id="decisiones" title="Decisiones de arquitectura y convenciones del código del monorepo">9. Decisiones y convenciones</h1>
+
+### 9.1 Decisiones de arquitectura
+
+| Decisión | Motivo | Implicancia |
+| --- | --- | --- |
+| Desarrollo híbrido: apps nativas + infra en Docker | Hot reload, debug y tests rápidos sin instalar DBs/broker | `docker-compose.dev.yaml` solo levanta NATS, PostgreSQL y MongoDB |
+| Valores locales en scripts/Makefile y secretos en `.env` | Un único `.env` no puede dar `DATABASE_URL`/`PORT` distintos por servicio | Al migrar a ECS, cada task definition inyecta sus variables/secrets |
+| NATS como bus entre gateway y microservicios | Desacople y mensajería ligera; solo dos servicios exponen HTTP | Los patrones NATS no son uniformes; documentarlos al agregar mensajes |
+| `auth-ms` usa MongoDB nativo sin Prisma | Simplicidad para la colección `users`; el resto usa Prisma | `pnpm prisma:generate` solo genera orders y products |
+| Browser llama directo a `payments-ms` | La app de pagos es híbrida REST+NATS y maneja el flujo PayPal/webhooks | `VITE_PAYMENTS_URL` es build-time y requiere estrategia por entorno en AWS |
+| Imágenes multi-stage `Dockerfile.prod` con build desde la raíz | Artefactos reproducibles para ECR/ECS; `.dockerignore` evita secretos/datos | No construir con `cd <app> && docker build .`; el contexto es el monorepo |
+
+### 9.2 Convenciones de código
+
+- Aliases TS: `@app/*` → `libs/*/src`; dentro de cada app se usa `src/...` (baseUrl de `tsconfig.app.json`);
+  entre archivos del mismo módulo, relativo `./...`.
+- Prettier: comillas simples, trailing commas `all`, LF. ESLint raíz con `@typescript-eslint/recommended` +
+  prettier; `any` permitido y chequeos estrictos desactivados. Imports agrupados con línea en blanco
+  (externos, `src/...`/`@app/...`, relativos).
+- Microservicios: lanzan `new RpcException({ statusCode: HttpStatus.X, message })`; el gateway reenvía con
+  `RpcException` y `RpcCustomExceptionFilter` mapea a HTTP. Logging con `new Logger('<Clase>')`.
+- `ValidationPipe({ whitelist: true, forbidNonWhitelisted: true })` en todos los `main.ts`; DTOs con
+  `class-validator` y `class-transformer` (`@Type(() => Number)` para números que llegan como string).
+- Servicios Prisma: extienden `PrismaClient`, implementan `onModuleInit` con `$connect()` e importan
+  `PrismaClient` desde `@prisma/products-client` / `@prisma/orders-client` (no `@prisma/client`).
+- Frontend: Vue `<script setup>`, stores Pinia, clientes API en `frontend/src/api` (axios baseURL `/api` y
+  token en `localStorage`; `payments.ts` usa `VITE_PAYMENTS_URL`), tipos en `src/types`, schemas
+  zod/vee-validate en `src/validations/schemas.ts` y alias `@/` → `frontend/src`.
+
+---
+
+<h1 id="referencias" title="Referencias rápidas: archivos, diagramas, comandos y documentación del repositorio">10. Referencias rápidas</h1>
+
+- `Makefile` — orquestador único de comandos (`make help`).
+- `README.md` — configuración, desarrollo local, builds y lineamientos de producción.
+- `docker-compose.dev.yaml` — infraestructura local (solo NATS, PostgreSQL y MongoDB).
+- `.env.example` y `frontend/.env.example` — plantillas de variables para desarrollo local (credenciales manuales vacías).
+- `scripts/dev.mjs` — lanzador en paralelo de servicios de desarrollo (`pnpm dev`).
+- `docs/diagrams/development-environment.html` — fuente autocontenida del diagrama del entorno de desarrollo;
+  `development-environment.png` y `development-environment-dark.png` — variantes claro/oscuro.
+- `apps/<app>/Dockerfile.prod`, `frontend/Dockerfile.prod` — artefactos de imagen para el futuro despliegue en ECS/ECR.
+- `AGENTS.md` — resumen operativo para agentes/desarrolladores del monorepo.

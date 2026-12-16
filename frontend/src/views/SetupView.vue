@@ -1,20 +1,22 @@
 <template>
   <div class="auth-page">
     <div class="auth-card">
-      <h1>Setup</h1>
-      <p class="description">Create the first system user to get started.</p>
+      <h1>Configuración inicial</h1>
+      <p class="description">
+        Crea el primer usuario del sistema para comenzar.
+      </p>
       <p v-if="error" class="error">{{ error }}</p>
       <form @submit.prevent="handleSubmit">
         <label>
-          Name
+          Nombre
           <input v-model="name" type="text" required autocomplete="name" />
         </label>
         <label>
-          Email
+          Correo electrónico
           <input v-model="email" type="email" required autocomplete="email" />
         </label>
         <label>
-          Password
+          Contraseña
           <input
             v-model="password"
             type="password"
@@ -22,8 +24,17 @@
             autocomplete="new-password"
           />
         </label>
+        <label>
+          Confirmar contraseña
+          <input
+            v-model="confirmPassword"
+            type="password"
+            required
+            autocomplete="new-password"
+          />
+        </label>
         <button type="submit" :disabled="loading">
-          {{ loading ? 'Creating...' : 'Create User' }}
+          {{ loading ? 'Creando...' : 'Crear usuario' }}
         </button>
       </form>
     </div>
@@ -34,22 +45,29 @@
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { authApi } from '@/api/auth';
+import { markSystemUserCreated } from '@/router';
 
 const name = ref('');
 const email = ref('');
 const password = ref('');
+const confirmPassword = ref('');
 const loading = ref(false);
 const error = ref<string | null>(null);
 const router = useRouter();
 
 async function handleSubmit() {
-  loading.value = true;
   error.value = null;
+  if (password.value !== confirmPassword.value) {
+    error.value = 'Las contraseñas no coinciden';
+    return;
+  }
+  loading.value = true;
   try {
     await authApi.setup(name.value, email.value, password.value);
+    markSystemUserCreated();
     router.push('/login');
   } catch (e: any) {
-    error.value = e.response?.data?.message ?? 'Setup failed';
+    error.value = e.response?.data?.message ?? 'No se pudo crear el usuario';
   } finally {
     loading.value = false;
   }

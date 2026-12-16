@@ -1,26 +1,37 @@
 <template>
   <div class="auth-page">
     <div class="auth-card">
-      <h1>Register</h1>
-      <p v-if="authStore.error" class="error">{{ authStore.error }}</p>
+      <h1>Crear cuenta</h1>
+      <p v-if="error || authStore.error" class="error">
+        {{ error || authStore.error }}
+      </p>
       <form @submit.prevent="handleSubmit">
         <label>
-          Name
+          Nombre
           <input v-model="name" type="text" required autocomplete="name" />
         </label>
         <label>
-          Email
+          Correo electrónico
           <input v-model="email" type="email" required autocomplete="email" />
         </label>
         <label>
-          Password
+          Contraseña
           <input v-model="password" type="password" required autocomplete="new-password" />
         </label>
+        <label>
+          Confirmar contraseña
+          <input
+            v-model="confirmPassword"
+            type="password"
+            required
+            autocomplete="new-password"
+          />
+        </label>
         <button type="submit" :disabled="authStore.loading">
-          {{ authStore.loading ? 'Registering...' : 'Register' }}
+          {{ authStore.loading ? 'Registrando...' : 'Registrarse' }}
         </button>
       </form>
-      <p>Already have an account? <router-link to="/login">Login</router-link></p>
+      <p>¿Ya tienes una cuenta? <router-link to="/login">Iniciar sesión</router-link></p>
     </div>
   </div>
 </template>
@@ -33,10 +44,17 @@ import { useAuthStore } from '@/stores/auth';
 const name = ref('');
 const email = ref('');
 const password = ref('');
+const confirmPassword = ref('');
+const error = ref<string | null>(null);
 const authStore = useAuthStore();
 const router = useRouter();
 
 async function handleSubmit() {
+  error.value = null;
+  if (password.value !== confirmPassword.value) {
+    error.value = 'Las contraseñas no coinciden';
+    return;
+  }
   try {
     await authStore.register(name.value, email.value, password.value);
     router.push('/products');

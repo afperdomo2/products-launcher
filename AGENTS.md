@@ -1,259 +1,108 @@
 # AGENTS.md — products-launcher
 
-## Repository Overview
+Monorepo **pnpm** con 5 apps NestJS (`apps/`) y una SPA Vue 3 (`frontend/`). Los servicios se comunican por **NATS**; solo `client-gateway` y `payments-ms` exponen HTTP. Las dependencias están en el `package.json` raíz (los `apps/*/package.json` y `libs/*/package.json` no declaran dependencias): corré siempre `pnpm` desde la raíz. Node/pnpm fijados en Dockerfiles: Node `20.14.0`, pnpm `10.30.3`. El lockfile real es `pnpm-lock.yaml` (ignorá `frontend/package-lock.json`). Orquestador de comandos: `Makefile` (`make help`); arquitectura y destino AWS (ECS/ECR/Terraform) en `docs/ARCHITECTURE.md`.
 
-This is a **Git submodule monorepo** that orchestrates 5 independent NestJS microservices:
+## Apps y responsabilidades
 
-| Submodule | Role | Database |
-|---|---|---|
-| `client-gateway/` | HTTP API Gateway (Express + REST) | None |
-| `auth-ms/` | Authentication & JWT | MongoDB (Prisma) |
-| `products-ms/` | Products CRUD | SQLite (Prisma) |
-| `orders-ms/` | Orders management | PostgreSQL (Prisma) |
-| `payments-ms/` | PayPal payment processing | None |
+| Ruta | Rol | Persistencia | HTTP |
+| --- | --- | --- | --- |
+| `apps/client-gateway` | API REST `/api`, Swagger en `/api/docs`, valida JWT delegando en `auth-ms` | — | `:3000` |
+| `apps/auth-ms` | Microservicio NATS; usuarios y JWT (`JWT_SECRET`, expiración 2h) | MongoDB con driver nativo `mongodb` (colección `users`), **no** Prisma | — |
+| `apps/products-ms` | Microservicio NATS; CRUD de productos; auto-seed si la DB está vacía | SQLite + Prisma (`@prisma/products-client`) | — |
+| `apps/orders-ms` | Microservicio NATS; órdenes, ítems y `PaidOrder` | PostgreSQL + Prisma (`@prisma/orders-client`) | — |
+| `apps/payments-ms` | App híbrida REST + NATS; PayPal, webhooks, CORS habilitado | — | `:3003` host (`:3000` contenedor), Swagger `/api/docs` |
+| `libs/common`, `libs/config`, `libs/nats` | Código compartido (`@app/common`, `@app/config`, `@app/nats`) | — | — |
+| `frontend` | Vue 3 + Vite + Pinia + Vue Router | — | `:3010` dev / `:80` Nginx prod |
 
-All services communicate via **NATS** messaging. There is **no root-level `package.json`**; all commands must be run from within a specific service directory.
-
----
-
-## Build / Run Commands
-
-All commands are run from inside a service directory (e.g., `cd products-ms`).
+## Comandos (siempre desde la raíz)
 
 ```sh
-npm install          # Install dependencies
-npm run build        # Compile TypeScript → dist/ via NestJS CLI
-npm run start:dev    # Run with hot-reload (also runs Prisma migrations if applicable)
-npm run start:prod   # Run compiled output: node dist/main
-npm run start:debug  # Debug mode with hot-reload
+pnpm install
+pnpm build:<app>          # client-gateway | auth-ms | products-ms | orders-ms | payments-ms
+pnpm start:dev:<app>      # nest start <app> --watch
+pnpm frontend:dev         # Vite en :3010
+pnpm frontend:build       # vue-tsc && vite build
+pnpm lint                 # ESLint --fix sobre {apps,libs}/**/*.ts
+pnpm format               # Prettier sobre {apps,libs}/**/*.ts
+pnpm test                 # Jest; también test:watch / test:cov
 ```
 
-### Full Stack (Docker — preferred for dev)
+- `pnpm build` sin sufijo **solo compila `client-gateway`** (root de `nest-cli.json`); usá `pnpm build:<app>`. Salida: `dist/apps/<app>/src/main.js`.
+- No hay scripts de test/build/lint por app. Jest está configurado en el `package.json` raíz (`*.spec.ts` bajo `apps/` y `libs/`, `moduleNameMapper` para `@app/*`), pero **hoy no existe ningún spec**: `pnpm test` falla con "No tests found" y no hay `test:e2e`. Un test individual: `pnpm test -- <ruta-al-archivo.spec.ts>`.
+- Prisma de `products-ms` y `orders-ms` genera clients en rutas no estándar (`node_modules/@prisma/products-client` y `node_modules/@prisma/orders-client`, gitignore). Tras un install limpio o cambio de schema corré `pnpm prisma:generate` (o `make prisma-generate`), que genera solo orders y products porque `auth-ms` usa MongoDB nativo.
+- Migraciones: `orders-ms` (PostgreSQL) y `products-ms` (SQLite) tienen `prisma/migrations`. En imágenes `Dockerfile.prod`, `orders-ms` ejecuta `prisma migrate deploy` al arrancar y respalda/restaura el CLI de Prisma alrededor de `pnpm prune --prod`: no elimines ese hack. En desarrollo local usá `make db-orders-migrate-deploy` y `make db-products-push` (apuntan por defecto a la infra local).
+
+### Desarrollo local e infraestructura Docker
 
 ```sh
-# From repo root
-docker compose -f docker-compose.dev.yaml up --build    # Start all services + NATS + databases
-docker compose -f docker-compose.prod.yaml up --build   # Production build
+make setup            # .env + frontend/.env + pnpm install + prisma generate
+make infra-up         # docker-compose.dev.yaml: solo NATS, PostgreSQL y MongoDB
+make dev              # todos los servicios + frontend en paralelo
+make dev-<app>        # un servicio en watch (auth-ms | client-gateway | orders-ms | payments-ms | products-ms)
+make frontend-dev     # Vite en :3010
 ```
 
-Copy `.env.example` to `.env` and fill in values before running Docker Compose.
+- `docker-compose.dev.yaml` contiene **solo infraestructura** (NATS `:4222`/`:8222`, Postgres `:5432`, Mongo `:27018`); las apps corren nativas en el host. No hay `Dockerfile.dev` ni compose de producción; `apps/<app>/Dockerfile.prod` y `frontend/Dockerfile.prod` son los artefactos para el futuro deploy ECS/ECR (contexto de build = raíz del repo).
+- Los scripts `pnpm start:dev:*` y los targets `make dev*`/`db-*` fijan por defecto `PORT` y `DATABASE_URL` locales: gateway `3000`, payments `3003`, Mongo `mongodb://root:123456@localhost:27018/auth_db?authSource=admin`, Postgres `postgresql://postgres:123456@localhost:5432/orders_db?schema=public`, SQLite `apps/products-ms/data/dev.db`. Se pueden sobreescribir exportando la variable en la shell (o `ORDERS_DATABASE_URL`/`PRODUCTS_DATABASE_URL` en make).
+- `pnpm dev` (vía `scripts/dev.mjs`) corre en paralelo los servicios indicados o todos por defecto, con prefijo por servicio y propagación de señales.
+- `.dockerignore` excluye `.env*`, `node_modules`, `dist`, datos locales y `.terraform` del build context.
 
----
+## Arquitectura NATS
 
-## Lint / Format Commands
+- `libs/nats` (`NatsModule`) registra `ClientsModule` con `Services.NATS_SERVICE` y `envs.natsServers`; cada app lo re-exporta en `src/modules/transports/nats.module.ts` (`payments-ms` usa `transport/` singular). Inyectá con `@Inject(Services.NATS_SERVICE)`; `Services` sale de `@app/common`.
+- Los patrones no son uniformes:
+  - `products-ms`: mensajes con objeto `{ cmd: 'create' | 'findAll' | 'findOne' | 'update' | 'remove' | 'validateProducts' }`.
+  - `orders-ms`: strings `'create' | 'findAll' | 'findOne' | 'changeStatus'`; evento `@EventPattern('payment.created')`.
+  - `auth-ms`: `'authRegister'`, `'auth.setup'`, `'auth.hasSystemUser'`, `'auth.login.user'`, `'auth.verify.user'` (verify recibe el token como string).
+  - `payments-ms`: mensaje `'create.order'`; emite `'payment.created'` hacia `orders-ms`.
+- Flujo de compra: `POST /api/orders` → gateway → `orders-ms` `'create'` → valida productos (`{cmd:'validateProducts'}`) → crea orden y pide URL a `payments-ms` (`'create.order'`) → pago en PayPal → webhook `PAYMENT.CAPTURE.COMPLETED` → `payments-ms` emite `'payment.created'` → `orders-ms` marca `PAID`/`paid` y crea `PaidOrder`.
+- Auth: el `JwtAuthGuard` del gateway llama `'auth.verify.user'` y adjunta `user`/`token` a la request. Si no hay system user, el router del frontend fuerza `/setup`; `POST /api/auth/setup` crea el primero.
+- `payments-ms` es híbrida (`connectMicroservice` + `listen`): el frontend llama **directo** a `VITE_PAYMENTS_URL` para `/api/payments/...`, sin pasar por el gateway. El resto va a `/api` (proxy de Vite en dev; proxy de Nginx a `client-gateway:3000` en prod).
+- Webhook de PayPal: `POST /api/payments/payment-notification`, requiere URL pública HTTPS en `BASE_URL` (en local usar ngrok). Redirecciones post-pago: `FRONTEND_RETURN_URL` y `FRONTEND_CANCEL_URL`.
 
-Run from within a service directory:
+## Config y entorno
 
-```sh
-npm run lint      # ESLint with --fix (TypeScript, src/ and test/)
-npm run format    # Prettier --write on src/**/*.ts and test/**/*.ts
-```
+- Cada app valida sus variables con Joi en `src/config/envs.config.ts` y lanza error al arrancar si faltan. `NATS_SERVERS` es un string separado por comas que se parte en array. `@app/config` valida `PORT` y `NATS_SERVERS` al importarse (lo usa `NatsModule`), así que cualquier servicio necesita ambos.
+- El código lee `DATABASE_URL` (Mongo en auth, Postgres en orders, SQLite en products) y `BASE_URL` en payments. En desarrollo local los scripts/Makefile fijan defaults apuntando a la infra Docker; en AWS ECS las inyectará la task definition/Terraform (env + secrets). `payments-ms` requiere además `PAYPAL_BASE_URL`, `PAYPAL_CLIENT_ID`, `PAYPAL_SECRET`, `FRONTEND_RETURN_URL` y `FRONTEND_CANCEL_URL`.
+- Las variables `VITE_*` son **build-time** (Vite las embebe en el bundle). Si cambia `VITE_PAYMENTS_URL` hay que rebuildar la imagen del frontend. En dev, `frontend/vite.config.ts` proxea `/api` a `VITE_API_TARGET` (default `http://localhost:3000`); en prod, `frontend/nginx.conf` proxea `/api/` a `client-gateway:3000` y hace fallback de SPA.
+- `.env` y `frontend/.env` están gitignoreados; plantillas: `.env.example` y `frontend/.env.example` (`make env-dev` las crea). `.dockerignore` bloquea `.env*` en builds. No commitear secretos.
 
----
+## Convenciones del código
 
-## Test Commands
+- Aliases TS: `@app/common`, `@app/config`, `@app/nats` → `libs/*/src` (también mapeados en Jest). Dentro de cada app se usa `src/...` (baseUrl del `tsconfig.app.json`); entre archivos del mismo módulo, relativo `./...`.
+- Prettier: comillas simples, trailing commas `all`, LF. ESLint raíz con `@typescript-eslint/recommended` + prettier. `any` está permitido y los chequeos estrictos desactivados (`strictNullChecks`, `noImplicitAny`, `strictBindCallApply` en `false`; decoradores activos; `ES2021`/CommonJS). No agregues flags estrictos.
+- Imports agrupados con línea en blanco: Nest/externos, internos (`src/...` o `@app/...`), relativos. No hay plugin de orden de imports.
+- Los servicios Prisma extienden `PrismaClient` e implementan `onModuleInit` con `$connect()`; importá `PrismaClient` desde `@prisma/products-client` / `@prisma/orders-client` (no `@prisma/client`).
+- Logging con `new Logger('<Clase>')`. En microservicios lanzá `new RpcException({ statusCode: HttpStatus.X, message })`; en el gateway reenviá con `RpcException` y dejá que `RpcCustomExceptionFilter` (exportado desde `@app/common`) mapee a HTTP.
+- DTOs con `class-validator` y `class-transformer` (`@Type(() => Number)` para números que llegan como string). Todos los `main.ts` usan `ValidationPipe({ whitelist: true, forbidNonWhitelisted: true })`.
+- Frontend: Vue con `<script setup>`, stores Pinia, clientes API en `frontend/src/api` (axios con baseURL `/api` y token en `localStorage`; `payments.ts` usa `VITE_PAYMENTS_URL`), tipos en `src/types`, schemas zod/vee-validate en `src/validations/schemas.ts`, alias `@/` → `frontend/src`.
 
-Run from within a service directory:
+## Planes y resúmenes de cambios
 
-```sh
-npm test                                           # Run all unit tests once
-npm run test:watch                                 # Watch mode
-npm run test:cov                                   # With coverage report
-npm run test:e2e                                   # E2E tests (jest-e2e.json config)
-npm run test:debug                                 # Debug with --inspect-brk
+### Cuánto detalle
 
-# Run a single test file
-npx jest src/products/products.service.spec.ts
+- **Cambio pequeño** (1-2 archivos, sin UI, datos ni flujo nuevo): resumen de 3 líneas, sin diagramas.
+- **Cambio mediano o grande** (UI nueva, flujo nuevo, cambios en datos o API, 3+ archivos): presenta un plan antes de escribir código y espera mi aprobación.
 
-# Run tests matching a file name pattern
-npm test -- --testPathPattern="products.service"
+### Formato del plan
 
-# Run tests matching a test name
-npm test -- --testNamePattern="should create a product"
+Incluye solo las secciones que apliquen al cambio:
 
-# Run a single file in watch mode
-npm run test:watch -- --testPathPattern="products.service"
-```
+1. **Objetivo**: qué se logra, en 2 líneas.
+2. **Interfaz** (si hay UI web, móvil o de escritorio): wireframe ASCII del antes y del después, y los estados relevantes (cargando, vacío, error).
+3. **Flujo**: diagrama ASCII del recorrido de punta a punta, según la arquitectura del proyecto (por ejemplo: pantalla → estado → servicio → API → lógica → base de datos; o evento → proceso → resultado).
+4. **Datos y contratos**: esquema de datos antes/después; endpoints o interfaces nuevas con entrada y salida.
+5. **Archivos**: tabla `archivo | qué cambia | por qué`. Explica el efecto del cambio, no solo el nombre del archivo.
+6. **Decisiones y riesgos**: si hay dos o más formas razonables, preséntalas con pros y contras y espera mi decisión. Señala qué podría romperse.
+7. **Verificación**: cómo comprobar que funciona (pruebas, pasos manuales).
 
-Unit test files are `*.spec.ts` co-located in `src/`. E2E tests are `*.e2e-spec.ts` in `test/`.
+### Reglas para los diagramas
 
----
+- Usa ASCII (máximo 80 columnas). No uses Mermaid en la terminal.
+- Marca `[NUEVO]` lo que se agrega y `[CAMBIA]` lo que se modifica; lo demás es existente.
+- Un diagrama por idea; no dibujes lo que no cambia ni lo que es obvio.
+- Si el plan es grande, guárdalo también en `docs/plans/<nombre>.md` con diagramas Mermaid y dime la ruta.
 
-## Code Style Guidelines
+### Al terminar
 
-### Formatting (Prettier)
-
-- **Single quotes** for strings
-- **Trailing commas** everywhere (`"all"`)
-- **LF** line endings
-- Prettier is enforced via ESLint (`plugin:prettier/recommended`), so `npm run lint` also catches format issues.
-
-### TypeScript
-
-- Target: `ES2021`, module system: `CommonJS`
-- **`strict` mode is OFF** — `strictNullChecks`, `noImplicitAny`, and `strictBindCallApply` are all disabled
-- `any` is explicitly allowed (ESLint rule `@typescript-eslint/no-explicit-any` is off)
-- Decorators are required: `emitDecoratorMetadata: true`, `experimentalDecorators: true`
-- `skipLibCheck: true`
-
-### Imports
-
-Group and order imports as follows (blank line between groups):
-
-```ts
-// 1. NestJS framework
-import { Body, Controller, Get, Param, ParseIntPipe } from '@nestjs/common';
-import { MessagePattern, Payload } from '@nestjs/microservices';
-
-// 2. Third-party libraries
-import { firstValueFrom } from 'rxjs';
-import { IsOptional, IsPositive } from 'class-validator';
-
-// 3. Internal absolute paths (from src/)
-import { PaginationDto } from 'src/common/dto/pagination.dto';
-import { envs } from 'src/config';
-
-// 4. Relative local imports
-import { CreateProductDto } from './dto/create-product.dto';
-import { ProductsService } from './products.service';
-```
-
-No import sorting tool is configured; follow this convention manually.
-
-### Naming Conventions
-
-| Concept | Convention | Example |
-|---|---|---|
-| Files | `kebab-case` + NestJS suffix | `products.controller.ts`, `create-product.dto.ts` |
-| Classes | `PascalCase` + NestJS suffix | `ProductsController`, `CreateProductDto` |
-| Interfaces | `PascalCase`, no `I` prefix | `CurrentUser`, `JwtPayload` |
-| Enums (type) | `PascalCase` | `OrderStatus`, `Services` |
-| Enum values | `SCREAMING_SNAKE_CASE` | `OrderStatus.PENDING`, `Services.NATS_SERVICE` |
-| Variables / methods | `camelCase` | `createOrder`, `findAll`, `jwtSecret` |
-| Env vars (`.env`) | `SCREAMING_SNAKE_CASE` | `JWT_SECRET`, `NATS_SERVERS` |
-| Barrel files | `index.ts` re-exporting with `export * from` | `config/index.ts`, `enums/index.ts` |
-
-### NestJS Patterns
-
-**Services with Prisma** extend `PrismaClient` directly and implement `OnModuleInit`:
-
-```ts
-@Injectable()
-export class ProductsService extends PrismaClient implements OnModuleInit {
-  private readonly logger = new Logger('ProductsService');
-
-  async onModuleInit() {
-    await this.$connect();
-    this.logger.log('Database connected');
-  }
-}
-```
-
-**Microservice controllers** use `@MessagePattern` (request/response) or `@EventPattern` (fire-and-forget) with `@Payload()`:
-
-```ts
-@Controller()
-export class ProductsController {
-  @MessagePattern({ cmd: 'findOne' })
-  findOne(@Payload('id', ParseIntPipe) id: number) {
-    return this.productsService.findOne(id);
-  }
-}
-```
-
-**Logger pattern** — always use NestJS `Logger` with the class name as context:
-
-```ts
-private readonly logger = new Logger('ClassName');
-// Usage:
-this.logger.log('Message');
-this.logger.error('Error message');
-```
-
-### Error Handling
-
-**In microservices** — throw `RpcException` with a structured object:
-
-```ts
-import { RpcException } from '@nestjs/microservices';
-import { HttpStatus } from '@nestjs/common';
-
-throw new RpcException({
-  statusCode: HttpStatus.NOT_FOUND,
-  message: `Product #${id} not found`,
-});
-```
-
-**In the client-gateway** — two accepted patterns for consuming microservice responses:
-
-```ts
-// Pattern 1: async/await with firstValueFrom
-try {
-  return await firstValueFrom(this.client.send({ cmd: 'findOne' }, { id }));
-} catch (error) {
-  throw new RpcException(error);
-}
-
-// Pattern 2: Observable pipe with catchError
-return this.client.send({ cmd: 'remove' }, { id }).pipe(
-  catchError((err) => { throw new RpcException(err); }),
-);
-```
-
-A global `RpcCustomExceptionFilter` (in `client-gateway/src/common/exceptions/`) maps `RpcException` payloads back to proper HTTP responses. Simple read endpoints may return the Observable directly.
-
-### Environment Configuration
-
-Each service validates its environment variables at startup with `joi`. The canonical pattern:
-
-```ts
-// src/config/envs.config.ts
-import 'dotenv/config';
-import * as joi from 'joi';
-
-const envsSchema = joi.object({
-  PORT: joi.number().required(),
-  JWT_SECRET: joi.string().required(),
-}).unknown(true);
-
-const { error, value: envVars } = envsSchema.validate(process.env);
-if (error) throw new Error(`Config validation error: ${error.message}`);
-
-export const envs = {
-  port: envVars.PORT as number,
-  jwtSecret: envVars.JWT_SECRET as string,
-};
-```
-
-Export from `src/config/index.ts` as a barrel: `export * from './envs.config';`
-
-### DTOs
-
-Use `class-validator` decorators for validation and `class-transformer` decorators for transformation. Always use `@Type(() => ...)` when transforming nested types or numbers from query strings:
-
-```ts
-import { IsOptional, IsPositive, Min } from 'class-validator';
-import { Type } from 'class-transformer';
-
-export class PaginationDto {
-  @IsOptional()
-  @IsPositive()
-  @Type(() => Number)
-  page?: number = 1;
-
-  @IsOptional()
-  @Min(1)
-  @Type(() => Number)
-  limit?: number = 10;
-}
-```
-
----
-
-## Project-Specific Notes
-
-- **No CI/CD pipelines** exist — deployment is manual via Docker Hub / Azure Container Registry.
-- **Submodule changes** must be committed and pushed in the individual submodule repo, then the parent repo's submodule pointer updated.
-- **NATS** is the sole inter-service transport. Service tokens are defined in `enums/services.enum.ts` (e.g., `NATS_SERVICE`) and injected via `@Inject(NATS_SERVICE)`.
-- **Prisma schemas** differ per service: SQLite for products-ms, PostgreSQL for orders-ms, MongoDB for auth-ms. Run `npx prisma migrate dev` (SQL databases) or `npx prisma generate` (MongoDB) as needed.
-- **Node version:** `20.14.0` (pinned in all Dockerfiles with `node:20.14.0-alpine3.20`).
+Resume lo hecho con un diagrama del flujo resultante, qué cambió en la UI o en los datos, las diferencias respecto al plan y lo que falta por verificar.

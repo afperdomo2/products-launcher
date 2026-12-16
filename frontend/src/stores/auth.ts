@@ -36,7 +36,7 @@ export const useAuthStore = defineStore('auth', () => {
       user.value = res.user;
       localStorage.setItem('token', res.token);
     } catch (e: any) {
-      error.value = e.response?.data?.message ?? 'Registration failed';
+      error.value = e.response?.data?.message ?? 'Error al registrarse';
       throw e;
     } finally {
       loading.value = false;

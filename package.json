@@ -9,12 +9,18 @@
     "build:orders-ms": "nest build orders-ms",
     "build:payments-ms": "nest build payments-ms",
     "build:products-ms": "nest build products-ms",
-    "start:dev:auth-ms": "nest start auth-ms --watch",
-    "start:dev:client-gateway": "nest start client-gateway --watch",
-    "start:dev:orders-ms": "nest start orders-ms --watch",
-    "start:dev:payments-ms": "nest start payments-ms --watch",
-    "start:dev:products-ms": "nest start products-ms --watch",
-    "prisma:generate": "prisma generate --schema=apps/auth-ms/prisma/schema.prisma && prisma generate --schema=apps/orders-ms/prisma/schema.prisma && prisma generate --schema=apps/products-ms/prisma/schema.prisma",
+    "start:dev:auth-ms": "PORT=${PORT:-3000} DATABASE_URL=${DATABASE_URL:-mongodb://root:123456@localhost:27018/auth_db?authSource=admin} nest start auth-ms --watch",
+    "start:dev:client-gateway": "PORT=${PORT:-3000} nest start client-gateway --watch",
+    "start:dev:orders-ms": "PORT=${PORT:-3000} DATABASE_URL=${DATABASE_URL:-postgresql://postgres:123456@localhost:5432/orders_db?schema=public} nest start orders-ms --watch",
+    "start:dev:payments-ms": "PORT=${PORT:-3003} nest start payments-ms --watch",
+    "start:dev:products-ms": "mkdir -p apps/products-ms/data && PORT=${PORT:-3000} DATABASE_URL=${DATABASE_URL:-file:$(pwd)/apps/products-ms/data/dev.db} nest start products-ms --watch",
+    "dev": "node scripts/dev.mjs",
+    "infra:up": "docker compose -f docker-compose.dev.yaml up -d",
+    "infra:down": "docker compose -f docker-compose.dev.yaml down",
+    "infra:down-v": "docker compose -f docker-compose.dev.yaml down -v",
+    "infra:logs": "docker compose -f docker-compose.dev.yaml logs -f",
+    "infra:ps": "docker compose -f docker-compose.dev.yaml ps",
+    "prisma:generate": "prisma generate --schema=apps/orders-ms/prisma/schema.prisma && prisma generate --schema=apps/products-ms/prisma/schema.prisma",
     "lint": "eslint \"{apps,libs}/**/*.ts\" --fix",
     "format": "prettier --write \"{apps,libs}/**/*.ts\"",
     "test": "jest",
@@ -68,17 +74,6 @@
     "ts-node": "^10.9.1",
     "tsconfig-paths": "^4.2.0",
     "typescript": "^5.1.3"
-  },
-  "pnpm": {
-    "onlyBuiltDependencies": [
-      "@nestjs/core",
-      "@prisma/client",
-      "@prisma/engines",
-      "bcrypt",
-      "esbuild",
-      "prisma",
-      "vue-demi"
-    ]
   },
   "jest": {
     "moduleFileExtensions": [

@@ -1,157 +1,29 @@
 name: products-launcher-dev
 
+# Infraestructura de desarrollo local: solo dependencias con estado.
+# Las apps se ejecutan en el host con `pnpm start:dev:*` / `pnpm frontend:dev`
+# (o `make dev`, `make dev-<servicio>`) apuntando a estos servicios.
+# El build de imágenes de producción usa los Dockerfile.prod (ver docs/ARCHITECTURE.md).
+
 services:
   # NATS
   nats-server:
     image: nats:latest
+    restart: unless-stopped
     ports:
-      - 8222:8222
+      - '${NATS_PORT:-4222}:4222'
+      - '${NATS_MONITOR_PORT:-8222}:8222'
 
-  # Client gateway
-  client-gateway:
-    build:
-      context: .
-      dockerfile: apps/client-gateway/Dockerfile.dev
-    ports:
-      - '3000:3000'
-    volumes:
-      - ./apps/client-gateway/src:/usr/src/app/apps/client-gateway/src
-      - ./libs:/usr/src/app/libs
-      - node_modules_client_gateway:/usr/src/app/node_modules
-      - pnpm_store:/usr/src/app/.pnpm-store
-    command: sh -c "pnpm install --frozen-lockfile && pnpm start:dev:client-gateway"
-    environment:
-      - NATS_SERVERS=nats://nats-server:4222
-      - PNPM_STORE_DIR=/usr/src/app/.pnpm-store
-      - CHOKIDAR_USEPOLLING=true
-      - WATCHPACK_POLLING=true
-    depends_on:
-      - nats-server
-
-  # Auth microservice
-  auth-ms:
-    build:
-      context: .
-      dockerfile: apps/auth-ms/Dockerfile.dev
-    command: sh -c "pnpm install --frozen-lockfile && pnpm start:dev:auth-ms"
-    environment:
-      - NATS_SERVERS=nats://nats-server:4222
-      - DATABASE_URL=${USERS_MS_DATABASE_URL}
-      - JWT_SECRET=${JWT_SECRET}
-      - PNPM_STORE_DIR=/usr/src/app/.pnpm-store
-      - CHOKIDAR_USEPOLLING=true
-      - WATCHPACK_POLLING=true
-    volumes:
-      - ./apps/auth-ms/src:/usr/src/app/apps/auth-ms/src
-      - ./libs:/usr/src/app/libs
-      - node_modules_auth_ms:/usr/src/app/node_modules
-      - pnpm_store:/usr/src/app/.pnpm-store
-    depends_on:
-      - nats-server
-      - db-mongo-users
-
-  # Products microservice
-  products-ms:
-    build:
-      context: .
-      dockerfile: apps/products-ms/Dockerfile.dev
-    command: sh -c "pnpm install --frozen-lockfile && mkdir -p /usr/src/app/data && pnpm prisma generate --schema=apps/products-ms/prisma/schema.prisma && npx prisma db push --schema=apps/products-ms/prisma/schema.prisma && pnpm start:dev:products-ms"
-    environment:
-      - DATABASE_URL=file:/usr/src/app/data/dev.db
-      - NATS_SERVERS=nats://nats-server:4222
-      - PNPM_STORE_DIR=/usr/src/app/.pnpm-store
-      - CHOKIDAR_USEPOLLING=true
-      - WATCHPACK_POLLING=true
-    volumes:
-      - ./apps/products-ms/src:/usr/src/app/apps/products-ms/src
-      - ./libs:/usr/src/app/libs
-      - ./apps/products-ms/data:/usr/src/app/data
-      - node_modules_products_ms:/usr/src/app/node_modules
-      - pnpm_store:/usr/src/app/.pnpm-store
-    depends_on:
-      - nats-server
-
-  # Orders microservice
-  orders-ms:
-    build:
-      context: .
-      dockerfile: apps/orders-ms/Dockerfile.dev
-    restart: always
-    command: sh -c "pnpm install --frozen-lockfile && pnpm prisma generate --schema=apps/orders-ms/prisma/schema.prisma && npx prisma migrate deploy --schema=apps/orders-ms/prisma/schema.prisma && pnpm start:dev:orders-ms"
-    environment:
-      - DATABASE_URL=postgresql://postgres:123456@db-pg-orders:5432/orders_db?schema=public
-      - NATS_SERVERS=nats://nats-server:4222
-      - PNPM_STORE_DIR=/usr/src/app/.pnpm-store
-      - CHOKIDAR_USEPOLLING=true
-      - WATCHPACK_POLLING=true
-    volumes:
-      - ./apps/orders-ms/src:/usr/src/app/apps/orders-ms/src
-      - ./apps/orders-ms/prisma:/usr/src/app/apps/orders-ms/prisma
-      - ./libs:/usr/src/app/libs
-      - node_modules_orders_ms:/usr/src/app/node_modules
-      - pnpm_store:/usr/src/app/.pnpm-store
-    depends_on:
-      - nats-server
-      - db-pg-orders
-
-  # Payments microservice
-  payments-ms:
-    build:
-      context: .
-      dockerfile: apps/payments-ms/Dockerfile.dev
-    ports:
-      - 3003:3000
-    command: sh -c "pnpm install --frozen-lockfile && pnpm start:dev:payments-ms"
-    environment:
-      - NATS_SERVERS=nats://nats-server:4222
-      - BASE_URL=${PAYMENTS_MS_BASE_URL}
-      - PAYPAL_BASE_URL=${PAYPAL_BASE_URL}
-      - PAYPAL_CLIENT_ID=${PAYPAL_CLIENT_ID}
-      - PAYPAL_SECRET=${PAYPAL_SECRET}
-      - FRONTEND_RETURN_URL=${FRONTEND_RETURN_URL}
-      - FRONTEND_CANCEL_URL=${FRONTEND_CANCEL_URL}
-      - PNPM_STORE_DIR=/usr/src/app/.pnpm-store
-      - CHOKIDAR_USEPOLLING=true
-      - WATCHPACK_POLLING=true
-    volumes:
-      - ./apps/payments-ms/src:/usr/src/app/apps/payments-ms/src
-      - ./libs:/usr/src/app/libs
-      - node_modules_payments_ms:/usr/src/app/node_modules
-      - pnpm_store:/usr/src/app/.pnpm-store
-    depends_on:
-      - nats-server
-
-  # Frontend (Vue 3 + Vite dev server)
-  frontend:
-    build:
-      context: .
-      dockerfile: frontend/Dockerfile.dev
-    ports:
-      - 3010:3010
-    volumes:
-      - ./frontend/src:/usr/src/app/frontend/src
-      - node_modules_frontend:/usr/src/app/node_modules
-      - pnpm_store:/usr/src/app/.pnpm-store
-    environment:
-      - VITE_API_TARGET=${VITE_API_TARGET}
-      - VITE_PAYMENTS_URL=${VITE_PAYMENTS_URL}
-      - PNPM_STORE_DIR=/usr/src/app/.pnpm-store
-      - CHOKIDAR_USEPOLLING=true
-      - WATCHPACK_POLLING=true
-    command: sh -c "pnpm install --frozen-lockfile && pnpm --dir /usr/src/app/frontend dev --host"
-    depends_on:
-      - client-gateway
-
-  # Databases
+  # PostgreSQL (orders-ms)
   db-pg-orders:
     image: postgres:16-alpine
-    restart: always
+    restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: 123456
       POSTGRES_DB: orders_db
     ports:
-      - '5432:5432'
+      - '${ORDERS_PG_PORT:-5432}:5432'
     volumes:
       - orders_dev_db:/var/lib/postgresql/data
     healthcheck:
@@ -160,15 +32,16 @@ services:
       timeout: 5s
       retries: 5
 
+  # MongoDB (auth-ms)
   db-mongo-users:
     image: mongo:8.2
-    restart: always
+    restart: unless-stopped
     environment:
       MONGO_INITDB_ROOT_USERNAME: root
       MONGO_INITDB_ROOT_PASSWORD: 123456
       MONGO_INITDB_DATABASE: auth_db
     ports:
-      - '27018:27017'
+      - '${USERS_MONGO_PORT:-27018}:27017'
     volumes:
       - mongo_dev_db:/data/db
     healthcheck:
@@ -181,10 +54,3 @@ services:
 volumes:
   orders_dev_db:
   mongo_dev_db:
-  pnpm_store:
-  node_modules_client_gateway:
-  node_modules_auth_ms:
-  node_modules_products_ms:
-  node_modules_orders_ms:
-  node_modules_payments_ms:
-  node_modules_frontend:

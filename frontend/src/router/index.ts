@@ -63,6 +63,11 @@ const router = createRouter({
 let hasSystemUserCheck = false;
 let hasSystemUser: boolean | null = null;
 
+export function markSystemUserCreated() {
+  hasSystemUser = true;
+  hasSystemUserCheck = true;
+}
+
 router.beforeEach(async (to) => {
   const authStore = useAuthStore();
 
