@@ -113,7 +113,7 @@ const columns: {
   width?: string;
   align?: 'left' | 'center' | 'right';
 }[] = [
-  { key: 'id', label: 'ID', width: '50px' },
+  { key: 'id', label: 'ID', width: '110px', align: 'center' },
   { key: 'name', label: 'Producto' },
   { key: 'price', label: 'Precio', width: '100px', align: 'right' },
   { key: 'stock', label: 'Stock', width: '100px', align: 'center' },
@@ -219,5 +219,20 @@ function handleDelete(product: Product) {
   color: #64748b;
   background: #fff;
   border-radius: 10px;
+}
+
+@media (max-width: 640px) {
+  .page {
+    padding: 1rem;
+  }
+
+  .page-header__actions {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+
+  .page-header__actions > * {
+    flex: 1 1 auto;
+  }
 }
 </style>

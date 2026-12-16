@@ -150,4 +150,19 @@ const { toasts, removeToast } = useToast();
 .toast-move {
   transition: transform 0.3s ease;
 }
+
+@media (max-width: 640px) {
+  .toast-container {
+    top: 0.75rem;
+    left: 0.75rem;
+    right: 0.75rem;
+    max-width: none;
+  }
+
+  .toast {
+    width: 100%;
+    min-width: 0;
+    padding: 0.875rem 1rem;
+  }
+}
 </style>

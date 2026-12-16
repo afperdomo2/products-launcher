@@ -12,6 +12,7 @@ export default defineConfig({
   server: {
     port: 3010,
     host: true,
+    allowedHosts: true,
     proxy: {
       '/api': {
         target: process.env.VITE_API_TARGET ?? 'http://localhost:3000',

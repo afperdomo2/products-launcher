@@ -173,4 +173,84 @@ function handleSort(key: string) {
   color: #94a3b8;
   font-size: 0.9375rem;
 }
+
+/* En móvil cada fila se convierte en una tarjeta con etiquetas. */
+@media (max-width: 768px) {
+  .base-table-wrapper {
+    background: transparent;
+    border-radius: 0;
+    box-shadow: none;
+    overflow: visible;
+  }
+
+  .base-table {
+    display: block;
+    table-layout: auto;
+  }
+
+  .base-table__head {
+    display: none;
+  }
+
+  .base-table__body {
+    display: block;
+  }
+
+  .base-table__body :deep(tr) {
+    display: block;
+    margin-bottom: 1rem;
+    padding: 0.75rem 1rem;
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    box-shadow:
+      0 2px 6px rgba(15, 23, 42, 0.06),
+      0 1px 2px rgba(15, 23, 42, 0.08);
+  }
+
+  .base-table__body :deep(tr:last-child) {
+    margin-bottom: 0;
+  }
+
+  .base-table__body :deep(td[data-label]) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    width: auto !important;
+    max-width: none !important;
+    padding: 0.5rem 0;
+    border-bottom: 1px solid #f1f5f9;
+    text-align: right;
+  }
+
+  .base-table__body :deep(td[data-label]:last-child) {
+    border-bottom: none;
+  }
+
+  .base-table__body :deep(td[data-label])::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #64748b;
+    text-align: left;
+  }
+
+  .base-table__body :deep(td[data-label='Acciones']) {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .base-table__body :deep(td[data-label='Acciones'])::before {
+    width: 100%;
+  }
+
+  .base-table__empty {
+    background: #fff;
+    border-radius: 12px;
+  }
+}
 </style>

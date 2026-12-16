@@ -283,4 +283,27 @@ async function handlePayWithPayPal() {
     transform: rotate(360deg);
   }
 }
+
+@media (max-width: 480px) {
+  .payment-modal {
+    gap: 1.25rem;
+  }
+
+  .payment-amount {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .amount-value {
+    font-size: 1.25rem;
+  }
+
+  .payment-actions {
+    flex-direction: column-reverse;
+  }
+
+  .payment-actions :deep(.base-button) {
+    width: 100%;
+  }
+}
 </style>

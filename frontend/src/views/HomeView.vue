@@ -245,20 +245,43 @@ function loadMore() {
 
 @media (max-width: 640px) {
   .home__hero {
-    padding: 3rem 1.5rem;
+    padding: 2.5rem 1rem;
   }
 
   .home__title {
-    font-size: 1.875rem;
+    font-size: 1.75rem;
+  }
+
+  .home__subtitle {
+    font-size: 1rem;
   }
 
   .home__products {
-    padding: 1.5rem;
+    padding: 1.25rem 1rem 2rem;
+  }
+
+  .home__products-header {
+    flex-wrap: wrap;
+    gap: 0.25rem;
+  }
+
+  .home__section-title {
+    font-size: 1.25rem;
   }
 
   .home__grid {
     grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
     gap: 1rem;
+  }
+}
+
+@media (max-width: 420px) {
+  .home__grid {
+    grid-template-columns: 1fr;
+  }
+
+  .home__load-more {
+    margin-top: 2rem;
   }
 }
 </style>

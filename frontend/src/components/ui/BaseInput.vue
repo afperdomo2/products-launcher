@@ -114,4 +114,10 @@ function handleInput(event: Event) {
   font-size: 0.75rem;
   color: #64748b;
 }
+
+@media (max-width: 768px) {
+  .base-input__field {
+    font-size: 1rem;
+  }
+}
 </style>

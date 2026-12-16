@@ -1,19 +1,33 @@
 <template>
   <tr class="order-table-row">
-    <td class="order-table-row__id" :title="order.id">{{ shortId }}</td>
-    <td class="order-table-row__center">
+    <td class="order-table-row__id" data-label="Pedido" :title="order.id">
+      {{ shortId }}
+    </td>
+    <td class="order-table-row__center" data-label="Estado">
       <OrderStatusBadge :status="order.status" />
     </td>
-    <td class="order-table-row__right order-table-row__amount">
+    <td
+      class="order-table-row__right order-table-row__amount"
+      data-label="Total"
+    >
       ${{ order.totalAmount.toFixed(2) }}
     </td>
-    <td class="order-table-row__center order-table-row__items">
+    <td
+      class="order-table-row__center order-table-row__items"
+      data-label="Artículos"
+    >
       {{ order.totalItems }}
     </td>
-    <td class="order-table-row__center order-table-row__date">
+    <td
+      class="order-table-row__center order-table-row__date"
+      data-label="Fecha"
+    >
       {{ formattedDate }}
     </td>
-    <td class="order-table-row__center order-table-row__actions">
+    <td
+      class="order-table-row__center order-table-row__actions"
+      data-label="Acciones"
+    >
       <BaseButton
         variant="secondary"
         size="sm"
@@ -206,5 +220,16 @@ async function handleCancel() {
   flex-wrap: wrap;
   justify-content: center;
   align-items: center;
+}
+
+@media (max-width: 768px) {
+  .order-table-row td.order-table-row__id {
+    max-width: none;
+  }
+
+  .order-table-row td.order-table-row__actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
 }
 </style>

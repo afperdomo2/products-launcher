@@ -97,4 +97,20 @@ export class AuthController {
   async verifyUser(@User() user: CurrentUser, @Token() token: string) {
     return this.client.send('auth.verify.user', token);
   }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('me')
+  @ApiOperation({ summary: 'Get the authenticated user' })
+  @ApiOkResponse({ description: 'Authenticated user returned successfully' })
+  @ApiUnauthorizedResponse({ description: 'Invalid token' })
+  @ApiBearerAuth()
+  async me(@User() user: CurrentUser) {
+    try {
+      return await firstValueFrom(
+        this.client.send('users.findOne', { id: user.id }),
+      );
+    } catch (error) {
+      throw new RpcException(error);
+    }
+  }
 }

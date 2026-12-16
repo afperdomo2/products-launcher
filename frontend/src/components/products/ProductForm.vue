@@ -270,4 +270,26 @@ async function onSubmit() {
   gap: 0.75rem;
   margin-top: 0.5rem;
 }
+
+@media (max-width: 768px) {
+  .form-input,
+  .form-textarea {
+    font-size: 1rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .form-row {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+
+  .product-form__actions {
+    flex-direction: column-reverse;
+  }
+
+  .product-form__actions :deep(.base-button) {
+    width: 100%;
+  }
+}
 </style>

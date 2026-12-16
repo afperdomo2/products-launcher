@@ -301,4 +301,18 @@ async function handleConfirm() {
   margin: 0;
   font-size: 0.875rem;
 }
+
+@media (max-width: 480px) {
+  .confirm-order {
+    gap: 1.25rem;
+  }
+
+  .summary-row {
+    gap: 1rem;
+  }
+
+  .summary-row span:last-child {
+    text-align: right;
+  }
+}
 </style>

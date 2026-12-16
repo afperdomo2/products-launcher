@@ -1,5 +1,5 @@
 import api from './axios';
-import type { AuthResponse } from '@/types';
+import type { AuthResponse, User } from '@/types';
 
 export const authApi = {
   register(
@@ -16,6 +16,9 @@ export const authApi = {
   },
   verify(): Promise<AuthResponse> {
     return api.get('/auth/verify').then((r) => r.data);
+  },
+  me(): Promise<User> {
+    return api.get('/auth/me').then((r) => r.data);
   },
   hasSystemUser(): Promise<boolean> {
     return api.get('/auth/has-system-user').then((r) => r.data);

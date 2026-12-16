@@ -175,4 +175,43 @@ function handleBackdropClick() {
   transform: scale(0.95) translateY(-10px);
   opacity: 0;
 }
+
+@media (max-width: 640px) {
+  .base-modal__backdrop {
+    align-items: flex-end;
+    padding: 0.5rem;
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  }
+
+  .base-modal {
+    max-height: calc(100dvh - 1rem);
+    border-radius: 14px;
+  }
+
+  .base-modal__header {
+    padding: 1rem;
+  }
+
+  .base-modal__title {
+    font-size: 1rem;
+  }
+
+  .base-modal__body {
+    padding: 1rem;
+  }
+
+  .base-modal__footer {
+    flex-wrap: wrap;
+    padding: 0.875rem 1rem;
+  }
+
+  .base-modal__footer :deep(.base-button) {
+    flex: 1 1 140px;
+  }
+
+  .modal-enter-from .base-modal,
+  .modal-leave-to .base-modal {
+    transform: translateY(24px);
+  }
+}
 </style>

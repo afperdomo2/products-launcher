@@ -51,7 +51,7 @@
             </thead>
             <tbody>
               <tr v-for="(item, index) in orderData.OrderItem" :key="index">
-                <td>
+                <td data-label="Producto">
                   <span v-if="item.product" class="product-name">{{
                     item.product
                   }}</span>
@@ -59,9 +59,13 @@
                     >Producto #{{ item.productId }}</span
                   >
                 </td>
-                <td class="text-center">{{ item.quantity }}</td>
-                <td class="text-right">${{ item.price.toFixed(2) }}</td>
-                <td class="text-right font-bold">
+                <td class="text-center" data-label="Cantidad">
+                  {{ item.quantity }}
+                </td>
+                <td class="text-right" data-label="Precio unitario">
+                  ${{ item.price.toFixed(2) }}
+                </td>
+                <td class="text-right font-bold" data-label="Subtotal">
                   ${{ (item.price * item.quantity).toFixed(2) }}
                 </td>
               </tr>
@@ -380,5 +384,75 @@ function formatCurrency(amount: number, currency: string): string {
   background: #dcfce7;
   padding: 0.25rem 0.5rem;
   border-radius: 4px;
+}
+
+@media (max-width: 640px) {
+  .order-details {
+    gap: 1.25rem;
+  }
+
+  .details-summary {
+    grid-template-columns: 1fr;
+    gap: 0.75rem;
+  }
+
+  .items-table-wrapper {
+    border: none;
+    border-radius: 0;
+    overflow: visible;
+  }
+
+  .items-table,
+  .items-table tbody,
+  .items-table tr,
+  .items-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .items-table thead {
+    display: none;
+  }
+
+  .items-table tbody tr {
+    padding: 0.5rem 0;
+    border-bottom: 1px solid #f1f5f9;
+  }
+
+  .items-table tbody tr:last-child {
+    border-bottom: none;
+  }
+
+  .items-table td {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.25rem 0;
+    text-align: right !important;
+  }
+
+  .items-table td::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #64748b;
+  }
+
+  .payment-info__row {
+    flex-wrap: wrap;
+    gap: 0.25rem 1rem;
+  }
+
+  .payment-info__value {
+    word-break: break-all;
+    text-align: right;
+  }
+
+  .details-total {
+    justify-content: space-between;
+  }
 }
 </style>

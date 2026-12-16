@@ -42,6 +42,7 @@ function goToOrders() {
 <style scoped>
 .payment-cancel {
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -106,8 +107,12 @@ function goToOrders() {
 }
 
 @media (max-width: 540px) {
+  .payment-cancel {
+    padding: 1rem;
+  }
+
   .payment-cancel__card {
-    padding: 2rem 1.5rem;
+    padding: 2rem 1.25rem;
   }
 
   .payment-cancel__title {

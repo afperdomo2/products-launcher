@@ -2,6 +2,27 @@ export interface User {
   id: string;
   email: string;
   name: string;
+  isSystemUser?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface CreateUserDto {
+  name: string;
+  email: string;
+  password: string;
+}
+
+export interface UpdateUserDto {
+  name?: string;
+  email?: string;
+  password?: string;
+}
+
+export interface UserFormPayload {
+  name: string;
+  email: string;
+  password?: string;
 }
 
 export interface AuthResponse {

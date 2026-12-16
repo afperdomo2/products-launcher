@@ -104,4 +104,10 @@ defineEmits<{
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+@media (max-width: 640px) {
+  .base-button {
+    min-height: 40px;
+  }
+}
 </style>

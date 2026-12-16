@@ -389,4 +389,45 @@ function decreaseQuantity(item: CartItem) {
 .slide-leave-to {
   transform: translateX(100%);
 }
+
+@media (max-width: 480px) {
+  .cart-sidebar {
+    max-width: 100%;
+  }
+
+  .cart-sidebar__header {
+    padding: 1rem;
+  }
+
+  .cart-sidebar__title {
+    font-size: 1.125rem;
+  }
+
+  .cart-sidebar__content {
+    padding: 0.75rem;
+  }
+
+  .cart-item {
+    padding: 0.625rem;
+  }
+
+  .cart-item__image {
+    width: 60px;
+    height: 60px;
+  }
+
+  .quantity-btn {
+    width: 36px;
+    height: 36px;
+  }
+
+  .cart-sidebar__footer {
+    padding: 1rem;
+    padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  }
+
+  .cart-total__amount {
+    font-size: 1.25rem;
+  }
+}
 </style>

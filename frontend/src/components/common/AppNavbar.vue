@@ -12,7 +12,8 @@
         <span>Mi Tienda</span>
       </router-link>
     </div>
-    <nav class="app-navbar__nav">
+
+    <nav class="app-navbar__nav" :class="{ 'app-navbar__nav--open': menuOpen }">
       <router-link
         to="/"
         class="app-navbar__link"
@@ -34,19 +35,40 @@
       >
         Pedidos
       </router-link>
+      <router-link
+        to="/users"
+        class="app-navbar__link"
+        :class="{ 'app-navbar__link--active': isActive('/users') }"
+      >
+        Usuarios
+      </router-link>
+
+      <div class="app-navbar__mobile-user">
+        <span class="app-navbar__username">{{ user?.name }}</span>
+        <button class="app-navbar__logout" @click="handleLogout">
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+            <polyline points="16,17 21,12 16,7" />
+            <line x1="21" y1="12" x2="9" y2="12" />
+          </svg>
+          Salir
+        </button>
+      </div>
     </nav>
+
     <div class="app-navbar__user">
       <button
-        v-if="canInstall"
-        type="button"
-        class="install-button"
-        aria-label="Instalar aplicación"
-        @click="handleInstallClick"
+        class="cart-button"
+        aria-label="Abrir carrito"
+        @click="cartStore.toggleCart"
       >
-        <IconDownload :size="18" :stroke-width="1.75" />
-        <span class="install-button__label">Instalar app</span>
-      </button>
-      <button class="cart-button" @click="cartStore.toggleCart">
         <svg
           width="22"
           height="22"
@@ -65,8 +87,13 @@
           {{ cartStore.totalItems }}
         </span>
       </button>
-      <span class="app-navbar__username">{{ user?.name }}</span>
-      <button class="app-navbar__logout" @click="$emit('logout')">
+      <span class="app-navbar__username app-navbar__username--desktop">
+        {{ user?.name }}
+      </span>
+      <button
+        class="app-navbar__logout app-navbar__logout--desktop"
+        @click="handleLogout"
+      >
         <svg
           width="18"
           height="18"
@@ -81,51 +108,70 @@
         </svg>
         Salir
       </button>
+      <button
+        class="app-navbar__toggle"
+        :aria-expanded="menuOpen"
+        aria-label="Abrir menú"
+        @click="menuOpen = !menuOpen"
+      >
+        <svg
+          v-if="!menuOpen"
+          width="24"
+          height="24"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <line x1="3" y1="6" x2="21" y2="6" />
+          <line x1="3" y1="12" x2="21" y2="12" />
+          <line x1="3" y1="18" x2="21" y2="18" />
+        </svg>
+        <svg
+          v-else
+          width="24"
+          height="24"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg>
+      </button>
     </div>
   </header>
-
-  <!-- iOS no emite beforeinstallprompt: mostramos los pasos manuales -->
-  <BaseModal v-model="showIosInstallHelp" title="Instalar Mi Tienda" size="sm">
-    <p class="install-help__text">
-      Para instalar la aplicación en tu iPhone o iPad:
-    </p>
-    <ol class="install-help__steps">
-      <li>Toca el botón <strong>Compartir</strong> en la barra de Safari.</li>
-      <li>Elige <strong>Añadir a pantalla de inicio</strong>.</li>
-      <li>Toca <strong>Añadir</strong> para confirmar.</li>
-    </ol>
-  </BaseModal>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import { IconDownload } from '@tabler/icons-vue';
 import { useCartStore } from '@/stores/cart';
-import { useInstallPrompt } from '@/composables/useInstallPrompt';
-import BaseModal from '@/components/ui/BaseModal.vue';
 import type { User } from '@/types';
 
 defineProps<{
   user?: User | null;
 }>();
 
-defineEmits<{
+const emit = defineEmits<{
   logout: [];
 }>();
 
 const route = useRoute();
 const cartStore = useCartStore();
-const { canInstall, isIos, promptInstall } = useInstallPrompt();
+const menuOpen = ref(false);
 
-const showIosInstallHelp = ref(false);
+watch(
+  () => route.path,
+  () => {
+    menuOpen.value = false;
+  },
+);
 
-async function handleInstallClick() {
-  if (isIos.value) {
-    showIosInstallHelp.value = true;
-    return;
-  }
-  await promptInstall();
+function handleLogout() {
+  menuOpen.value = false;
+  emit('logout');
 }
 
 function isActive(path: string): boolean {
@@ -138,9 +184,12 @@ function isActive(path: string): boolean {
 
 <style scoped>
 .app-navbar {
+  position: relative;
+  z-index: 100;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 1rem;
   padding: 0 2rem;
   height: 64px;
   background: #1a1a2e;
@@ -150,6 +199,7 @@ function isActive(path: string): boolean {
 .app-navbar__brand {
   display: flex;
   align-items: center;
+  flex-shrink: 0;
 }
 
 .app-navbar__logo {
@@ -160,6 +210,7 @@ function isActive(path: string): boolean {
   color: #fff;
   font-weight: 700;
   font-size: 1.125rem;
+  white-space: nowrap;
 }
 
 .app-navbar__logo-icon {
@@ -199,26 +250,25 @@ function isActive(path: string): boolean {
   display: flex;
   align-items: center;
   gap: 1rem;
+  flex-shrink: 0;
 }
 
-.install-button {
-  display: flex;
+.app-navbar__mobile-user {
+  display: none;
+}
+
+.app-navbar__toggle {
+  display: none;
   align-items: center;
-  gap: 0.375rem;
-  padding: 0.5rem 0.75rem;
-  background: rgba(52, 211, 153, 0.15);
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  background: rgba(255, 255, 255, 0.1);
   border: none;
-  border-radius: 6px;
-  color: #6ee7b7;
-  font-size: 0.875rem;
-  font-weight: 500;
+  border-radius: 8px;
+  color: #e2e8f0;
   cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.install-button:hover {
-  background: rgba(52, 211, 153, 0.25);
-  color: #a7f3d0;
 }
 
 .cart-button {
@@ -283,31 +333,65 @@ function isActive(path: string): boolean {
   color: #fecaca;
 }
 
-.install-help__text {
-  margin: 0;
-  color: #475569;
-  font-size: 0.9375rem;
-}
+@media (max-width: 768px) {
+  .app-navbar {
+    padding: 0 1rem;
+    height: 60px;
+  }
 
-.install-help__steps {
-  margin: 0.75rem 0 0;
-  padding-left: 1.25rem;
-  color: #475569;
-  font-size: 0.9375rem;
-  line-height: 1.7;
-}
+  .app-navbar__logo {
+    font-size: 1rem;
+  }
 
-.install-help__steps li + li {
-  margin-top: 0.375rem;
-}
+  .app-navbar__user {
+    gap: 0.5rem;
+  }
 
-@media (max-width: 720px) {
-  .install-button__label {
+  .app-navbar__toggle {
+    display: flex;
+  }
+
+  .app-navbar__username--desktop,
+  .app-navbar__logout--desktop {
     display: none;
   }
 
-  .install-button {
-    padding: 0.5rem;
+  .app-navbar__nav {
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.25rem;
+    padding: 0.75rem 1rem 1rem;
+    background: #1a1a2e;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: 0 16px 24px -12px rgba(0, 0, 0, 0.4);
+  }
+
+  .app-navbar__nav--open {
+    display: flex;
+  }
+
+  .app-navbar__link {
+    padding: 0.75rem 1rem;
+    font-size: 1rem;
+  }
+
+  .app-navbar__mobile-user {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-top: 0.5rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .app-navbar__mobile-user .app-navbar__logout {
+    min-height: 40px;
   }
 }
 </style>

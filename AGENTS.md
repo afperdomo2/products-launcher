@@ -77,6 +77,7 @@ make frontend-dev     # Vite en :3010
 - Logging con `new Logger('<Clase>')`. En microservicios lanzá `new RpcException({ statusCode: HttpStatus.X, message })`; en el gateway reenviá con `RpcException` y dejá que `RpcCustomExceptionFilter` (exportado desde `@app/common`) mapee a HTTP.
 - DTOs con `class-validator` y `class-transformer` (`@Type(() => Number)` para números que llegan como string). Todos los `main.ts` usan `ValidationPipe({ whitelist: true, forbidNonWhitelisted: true })`.
 - Frontend: Vue con `<script setup>`, stores Pinia, clientes API en `frontend/src/api` (axios con baseURL `/api` y token en `localStorage`; `payments.ts` usa el mismo cliente), tipos en `src/types`, schemas zod/vee-validate en `src/validations/schemas.ts`, alias `@/` → `frontend/src`.
+- UI/UX y responsive del frontend están normados en `docs/frontend/` (**leer antes de crear o modificar vistas/componentes**): `docs/frontend/README.md` (índice), `ui-ux.md`, `responsive.md` y `new-view-checklist.md`. Reglas mínimas: CSS scoped + media queries (sin Tailwind), toda fila de tabla con `data-label` en cada `<td>`, `BaseTable` en móvil usa `:deep(tr)`/`:deep(td[data-label])`, inputs `16px` en ≤768px, paginación siempre con `BasePagination`, IDs UUID mostrados con prefijo de 8 caracteres y `:title` (sin saltos de línea), y verificar a 390px y en escritorio antes de cerrar.
 
 ## Planes y resúmenes de cambios
 

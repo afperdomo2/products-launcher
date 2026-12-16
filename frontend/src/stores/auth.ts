@@ -50,8 +50,23 @@ export const useAuthStore = defineStore('auth', () => {
       user.value = res.user;
       token.value = res.token;
       localStorage.setItem('token', res.token);
+      try {
+        user.value = await authApi.me();
+      } catch {
+        // keep token payload user if profile fetch fails
+      }
     } catch {
       logout();
+    }
+  }
+
+  async function fetchMe() {
+    if (!token.value) return;
+    try {
+      user.value = await authApi.me();
+    } catch (e: any) {
+      error.value = e.response?.data?.message ?? 'Error al cargar el perfil';
+      throw e;
     }
   }
 
@@ -61,5 +76,16 @@ export const useAuthStore = defineStore('auth', () => {
     localStorage.removeItem('token');
   }
 
-  return { user, token, loading, error, isAuthenticated, login, register, verify, logout };
+  return {
+    user,
+    token,
+    loading,
+    error,
+    isAuthenticated,
+    login,
+    register,
+    verify,
+    fetchMe,
+    logout,
+  };
 });

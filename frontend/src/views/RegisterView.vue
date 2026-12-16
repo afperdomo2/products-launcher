@@ -70,7 +70,10 @@ async function handleSubmit() {
   justify-content: center;
   align-items: center;
   min-height: 100vh;
+  min-height: 100dvh;
   background: #f5f5f5;
+  padding: 1rem;
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
 }
 .auth-card {
   background: #fff;
@@ -126,5 +129,15 @@ button:disabled {
 p {
   text-align: center;
   font-size: 0.875rem;
+}
+
+@media (max-width: 480px) {
+  .auth-page {
+    padding: 0.75rem;
+  }
+
+  .auth-card {
+    padding: 1.75rem 1.25rem;
+  }
 }
 </style>

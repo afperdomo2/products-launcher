@@ -141,4 +141,10 @@ function handleChange(event: Event) {
   font-size: 0.75rem;
   color: #e53e3e;
 }
+
+@media (max-width: 768px) {
+  .base-select__field {
+    font-size: 1rem;
+  }
+}
 </style>

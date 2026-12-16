@@ -162,6 +162,7 @@ function goToOrders() {
 <style scoped>
 .payment-result {
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -305,12 +306,27 @@ function goToOrders() {
 }
 
 @media (max-width: 540px) {
+  .payment-result {
+    padding: 1rem;
+  }
+
   .payment-result__card {
-    padding: 2rem 1.5rem;
+    padding: 2rem 1.25rem;
   }
 
   .payment-result__title {
     font-size: 1.375rem;
+  }
+
+  .payment-result__detail-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.25rem;
+  }
+
+  .payment-result__detail-value {
+    text-align: left;
+    word-break: break-word;
   }
 }
 </style>

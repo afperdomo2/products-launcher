@@ -1,7 +1,13 @@
 <template>
   <tr class="product-table-row">
-    <td class="product-table-row__id">{{ product.id }}</td>
-    <td class="product-table-row__product">
+    <td
+      class="product-table-row__id"
+      data-label="ID"
+      :title="product.id"
+    >
+      {{ shortId }}
+    </td>
+    <td class="product-table-row__product" data-label="Producto">
       <div class="product-cell">
         <div class="product-cell__image">
           <img
@@ -16,19 +22,31 @@
         </div>
       </div>
     </td>
-    <td class="product-table-row__price base-table__cell--align-right">
+    <td
+      class="product-table-row__price base-table__cell--align-right"
+      data-label="Precio"
+    >
       ${{ product.price.toFixed(2) }}
     </td>
-    <td class="product-table-row__stock base-table__cell--align-center">
+    <td
+      class="product-table-row__stock base-table__cell--align-center"
+      data-label="Stock"
+    >
       {{ product.stock }}
     </td>
-    <td class="product-table-row__toggle base-table__cell--align-center">
+    <td
+      class="product-table-row__toggle base-table__cell--align-center"
+      data-label="Disponible"
+    >
       <BaseToggle
         :model-value="product.available"
         @change="(value) => $emit('toggle-available', product, value)"
       />
     </td>
-    <td class="product-table-row__actions base-table__cell--align-center">
+    <td
+      class="product-table-row__actions base-table__cell--align-center"
+      data-label="Acciones"
+    >
       <BaseButton variant="secondary" size="sm" @click="$emit('edit', product)">
         <template #icon>
           <IconPencil />
@@ -46,14 +64,17 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue';
 import type { Product } from '@/types';
 import BaseButton from '@/components/ui/BaseButton.vue';
 import BaseToggle from '@/components/ui/BaseToggle.vue';
 import { IconPencil, IconTrash } from '@tabler/icons-vue';
 
-defineProps<{
+const props = defineProps<{
   product: Product;
 }>();
+
+const shortId = computed(() => props.product.id.slice(0, 8));
 
 defineEmits<{
   edit: [product: Product];
@@ -86,8 +107,12 @@ defineEmits<{
   font-family: 'SF Mono', Monaco, monospace;
   font-size: 0.8125rem;
   color: #64748b;
-  width: 80px;
-  text-align: left;
+  width: 110px;
+  max-width: 110px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Producto (nombre + imagen) */
@@ -174,5 +199,47 @@ defineEmits<{
   display: flex;
   justify-content: center;
   gap: 0.5rem;
+}
+
+@media (max-width: 768px) {
+  .product-table-row td.product-table-row__id {
+    display: none;
+  }
+
+  .product-table-row td.product-table-row__product {
+    display: block;
+    padding: 0.25rem 0 0.75rem;
+    border-bottom: 1px solid #e2e8f0;
+    text-align: left;
+  }
+
+  .product-table-row td.product-table-row__product::before {
+    display: none;
+  }
+
+  .product-cell {
+    gap: 0.75rem;
+  }
+
+  .product-cell__image {
+    width: 56px;
+    height: 56px;
+  }
+
+  .product-cell__name {
+    font-size: 0.95rem;
+    white-space: normal;
+    display: block;
+  }
+
+  .product-cell__description {
+    -webkit-line-clamp: 2;
+    white-space: normal;
+  }
+
+  .product-table-row td.product-table-row__actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
 }
 </style>
