@@ -1,18 +1,11 @@
 import { PartialType } from '@nestjs/swagger';
 import { CreateProductDto } from './create-product.dto';
-import {
-  IsBoolean,
-  IsNotEmpty,
-  IsNumber,
-  IsOptional,
-  IsPositive,
-} from 'class-validator';
+import { IsBoolean, IsNotEmpty, IsOptional, IsUUID } from 'class-validator';
 
 export class UpdateProductDto extends PartialType(CreateProductDto) {
-  @IsPositive()
-  @IsNumber()
+  @IsUUID('7')
   @IsNotEmpty()
-  readonly id: number;
+  readonly id: string;
 
   @IsOptional()
   @IsBoolean()

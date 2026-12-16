@@ -5,7 +5,7 @@ import {
   Get,
   Inject,
   Param,
-  ParseIntPipe,
+  ParseUUIDPipe,
   Patch,
   Post,
   Query,
@@ -61,7 +61,7 @@ export class ProductsController {
   @ApiOkResponse({ description: 'Product found successfully' })
   @ApiUnauthorizedResponse({ description: 'Invalid token' })
   @ApiBearerAuth()
-  async findOne(@Param('id', ParseIntPipe) id: number) {
+  async findOne(@Param('id', new ParseUUIDPipe({ version: '7' })) id: string) {
     try {
       return await firstValueFrom(this.client.send({ cmd: 'findOne' }, { id }));
     } catch (error) {
@@ -75,7 +75,7 @@ export class ProductsController {
   @ApiUnauthorizedResponse({ description: 'Invalid token' })
   @ApiBearerAuth()
   async update(
-    @Param('id', ParseIntPipe) id: number,
+    @Param('id', new ParseUUIDPipe({ version: '7' })) id: string,
     @Body() updateProduct: UpdateProductDto,
   ) {
     try {
@@ -92,7 +92,7 @@ export class ProductsController {
   @ApiOperation({ summary: 'Delete a product by ID' })
   @ApiUnauthorizedResponse({ description: 'Invalid token' })
   @ApiBearerAuth()
-  remove(@Param('id', ParseIntPipe) id: number) {
+  remove(@Param('id', new ParseUUIDPipe({ version: '7' })) id: string) {
     return this.client.send({ cmd: 'remove' }, { id }).pipe(
       catchError((err) => {
         throw new RpcException(err);

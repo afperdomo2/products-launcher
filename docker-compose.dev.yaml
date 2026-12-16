@@ -14,43 +14,25 @@ services:
       - '${NATS_PORT:-4222}:4222'
       - '${NATS_MONITOR_PORT:-8222}:8222'
 
-  # PostgreSQL (orders-ms)
-  db-pg-orders:
+  # PostgreSQL único con 3 bases lógicas (orders_db, products_db, auth_db).
+  # Los usuarios y bases se crean con docker/postgres/init/01-databases.sql.
+  db-pg:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: 123456
-      POSTGRES_DB: orders_db
+      POSTGRES_DB: postgres
     ports:
-      - '${ORDERS_PG_PORT:-5432}:5432'
+      - '${PG_PORT:-5432}:5432'
     volumes:
-      - orders_dev_db:/var/lib/postgresql/data
+      - postgres_dev_db:/var/lib/postgresql/data
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U postgres']
       interval: 10s
       timeout: 5s
       retries: 5
 
-  # MongoDB (auth-ms)
-  db-mongo-users:
-    image: mongo:8.2
-    restart: unless-stopped
-    environment:
-      MONGO_INITDB_ROOT_USERNAME: root
-      MONGO_INITDB_ROOT_PASSWORD: 123456
-      MONGO_INITDB_DATABASE: auth_db
-    ports:
-      - '${USERS_MONGO_PORT:-27018}:27017'
-    volumes:
-      - mongo_dev_db:/data/db
-    healthcheck:
-      test:
-        ['CMD', 'mongosh', '--quiet', '--eval', 'db.runCommand({ ping: 1 })']
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
 volumes:
-  orders_dev_db:
-  mongo_dev_db:
+  postgres_dev_db:

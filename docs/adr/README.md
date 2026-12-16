@@ -50,3 +50,4 @@ Qué habilita, qué cuesta y qué habría que revisar si cambia.
 | [0007](0007-configuracion-por-entorno.md) | Configuración por entorno: `.env`, defaults locales y `VITE_*` build-time | Aceptada |
 | [0008](0008-desarrollo-hibrido-y-dockerfiles-prod.md) | Desarrollo híbrido y solo `Dockerfile.prod` | Aceptada |
 | [0009](0009-destino-aws-ecs-ecr-terraform.md) | Destino AWS con ECS + ECR + Terraform | Propuesta |
+| [0010](0010-postgresql-unico-y-uuid-v7.md) | PostgreSQL único con 3 bases, Prisma en los 3 servicios y UUID v7 | Aceptada |

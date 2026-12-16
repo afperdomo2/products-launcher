@@ -2,7 +2,7 @@ export interface OrderWithProducts {
   OrderItem: {
     product: string;
     quantity: number;
-    productId: number;
+    productId: string;
     price: number;
   }[];
   id: string;

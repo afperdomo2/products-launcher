@@ -12,8 +12,8 @@ necesita imágenes reproducibles por componente.
 ## Decisión
 
 En desarrollo las apps corren nativas en el host (`make dev-<app>`, `pnpm start:dev:<app>`,
-`make frontend-dev`) y `docker-compose.dev.yaml` levanta solo infraestructura con estado (NATS,
-PostgreSQL y MongoDB). Se eliminaron `Dockerfile.dev` y el compose de producción. Cada app y el
+`make frontend-dev`) y `docker-compose.dev.yaml` levanta solo infraestructura con estado (NATS y
+PostgreSQL con 3 bases). Se eliminaron `Dockerfile.dev` y el compose de producción. Cada app y el
 frontend conservan un `Dockerfile.prod` multi-stage, construido siempre desde la raíz del repo.
 
 ## Consecuencias

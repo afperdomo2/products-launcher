@@ -1,40 +1,37 @@
-import { HttpStatus, Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import {
+  HttpStatus,
+  Injectable,
+  Logger,
+  OnModuleDestroy,
+  OnModuleInit,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { RpcException } from '@nestjs/microservices';
+import { PrismaClient, User } from '@prisma/auth-client';
 import * as bcrypt from 'bcrypt';
-import { Collection, Db, MongoClient, ObjectId } from 'mongodb';
 
 import { envs } from 'src/config';
 import { LoginUserDto, RegisterUserDto } from './dto';
 import { JwtPayload } from './interfaces/jwt-payload.interface';
 
-export interface User {
-  _id?: ObjectId;
-  id: string;
-  name: string;
-  email: string;
-  password: string;
-  isSystemUser: boolean;
-  createdAt: Date;
-  updatedAt: Date;
-}
-
 @Injectable()
-export class AuthService implements OnModuleInit {
-  private client: MongoClient;
-  private db: Db;
-  private users: Collection<User>;
-
-  constructor(private readonly jwtService: JwtService) {}
+export class AuthService
+  extends PrismaClient
+  implements OnModuleInit, OnModuleDestroy
+{
+  constructor(private readonly jwtService: JwtService) {
+    super();
+  }
 
   private readonly logger = new Logger('AuthService');
 
   async onModuleInit() {
-    this.client = new MongoClient(envs.databaseUrl);
-    await this.client.connect();
-    this.db = this.client.db();
-    this.users = this.db.collection<User>('users');
+    await this.$connect();
     this.logger.log('💎 Connected to the database');
+  }
+
+  async onModuleDestroy() {
+    await this.$disconnect();
   }
 
   async registerUser(
@@ -42,34 +39,40 @@ export class AuthService implements OnModuleInit {
     isSystemUser: boolean = false,
   ) {
     const { email, name, password } = registerUser;
-    const user = await this.users.findOne({ email });
-    if (user) {
-      throw new RpcException({
-        statusCode: HttpStatus.BAD_REQUEST,
-        message: 'User already exists',
-      });
-    }
     try {
+      const existingUser = await this.user.findUnique({ where: { email } });
+      if (existingUser) {
+        throw new RpcException({
+          statusCode: HttpStatus.BAD_REQUEST,
+          message: 'User already exists',
+        });
+      }
+
       const hashedPassword = await bcrypt.hash(password, 10);
-      const now = new Date();
-      const result = await this.users.insertOne({
-        id: new ObjectId().toString(),
-        email,
-        name,
-        password: hashedPassword,
-        isSystemUser,
-        createdAt: now,
-        updatedAt: now,
+      const user = await this.user.create({
+        data: {
+          email,
+          name,
+          password: hashedPassword,
+          isSystemUser,
+        },
       });
-      const newUser = await this.users.findOne({ _id: result.insertedId });
-      if (!newUser) throw new Error('User creation failed');
-      const userResponse = { ...newUser, id: newUser._id!.toString() };
-      delete userResponse.password;
+
+      const userResponse = this.toUserResponse(user);
       return {
         user: userResponse,
         token: await this.signJwt(userResponse),
       };
     } catch (error) {
+      if (error instanceof RpcException) {
+        throw error;
+      }
+      if (error?.code === 'P2002') {
+        throw new RpcException({
+          statusCode: HttpStatus.BAD_REQUEST,
+          message: 'User already exists',
+        });
+      }
       throw new RpcException({
         statusCode: HttpStatus.BAD_REQUEST,
         message: error.message,
@@ -80,19 +83,27 @@ export class AuthService implements OnModuleInit {
   async loginUser(loginUser: LoginUserDto) {
     const { email, password } = loginUser;
     try {
-      const user = await this.users.findOne({ email });
+      const user = await this.user.findUnique({ where: { email } });
       if (!user) {
-        throw new RpcException('Invalid credentials');
+        throw new RpcException({
+          statusCode: HttpStatus.UNAUTHORIZED,
+          message: 'Invalid credentials',
+        });
       }
       const isPasswordValid = await bcrypt.compare(password, user.password);
       if (!isPasswordValid) {
-        throw new RpcException('Invalid credentials');
+        throw new RpcException({
+          statusCode: HttpStatus.UNAUTHORIZED,
+          message: 'Invalid credentials',
+        });
       }
-      const userResponse = { ...user, id: user._id!.toString() };
-      delete userResponse.password;
+      const userResponse = this.toUserResponse(user);
       const token = await this.signJwt(userResponse);
       return { user: userResponse, token };
     } catch (error) {
+      if (error instanceof RpcException) {
+        throw error;
+      }
       throw new RpcException({
         statusCode: HttpStatus.UNAUTHORIZED,
         message: error.message,
@@ -118,18 +129,21 @@ export class AuthService implements OnModuleInit {
     }
   }
 
-  private async signJwt(user: Partial<User>) {
+  private toUserResponse(user: User) {
+    const { id, name, email, isSystemUser, createdAt, updatedAt } = user;
+    return { id, name, email, isSystemUser, createdAt, updatedAt };
+  }
+
+  private async signJwt(user: { id: string; email: string; name: string }) {
     const { id, email, name } = user;
-    const payload: JwtPayload = { id: id!, email: email!, name: name! };
+    const payload: JwtPayload = { id, email, name };
     return this.jwtService.sign(payload);
   }
 
   async hasSystemUser() {
-    const count = await this.users.countDocuments({ isSystemUser: true });
+    const count = await this.user.count({
+      where: { isSystemUser: true },
+    });
     return count > 0;
-  }
-
-  async onModuleDestroy() {
-    await this.client.close();
   }
 }

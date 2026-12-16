@@ -23,8 +23,8 @@ enum OrderStatus {
 }
 
 model Order {
-  id          String      @id @default(uuid())
-  userId      String      @map("user_id")
+  id          String      @id @default(uuid(7)) @db.Uuid
+  userId      String      @map("user_id") @db.Uuid
   totalAmount Float       @map("total_amount")
   totalItems  Int         @map("total_items")
   status      OrderStatus @default(PENDING)
@@ -39,11 +39,11 @@ model Order {
 }
 
 model OrderItem {
-  id        String  @id @default(uuid())
-  productId Int     @map("product_id")
+  id        String  @id @default(uuid(7)) @db.Uuid
+  productId String  @map("product_id") @db.Uuid
   quantity  Int
   price     Float
-  orderId   String? @map("order_id")
+  orderId   String? @map("order_id") @db.Uuid
 
   Order Order? @relation(fields: [orderId], references: [id])
 
@@ -51,8 +51,8 @@ model OrderItem {
 }
 
 model PaidOrder {
-  id        String   @id @default(uuid())
-  orderId   String   @unique @map("order_id")
+  id        String   @id @default(uuid(7)) @db.Uuid
+  orderId   String   @unique @map("order_id") @db.Uuid
   paymentId String   @unique @map("payment_id")
   totalPaid Float    @map("total_paid")
   currency  String

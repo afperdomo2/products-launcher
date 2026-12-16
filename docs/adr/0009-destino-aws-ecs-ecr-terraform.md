@@ -13,16 +13,18 @@ despliegue para staging/producción. Se necesita un destino que respete la arqui
 
 Desplegar en **AWS ECS** (Fargate o EC2, a decidir) con imágenes en **ECR** (una por servicio, tags
 inmutables por SHA) y toda la infraestructura definida en **Terraform**: red/VPC, ALB, ECR, ECS,
-IAM, Secrets Manager/SSM, RDS PostgreSQL, MongoDB gestionado, NATS en ECS o gestionado, DNS/TLS y
-alarmas. Solo `frontend`, `client-gateway` y `payments-ms` se exponen por ALB; los demás servicios
-son internos y se resuelven por Service Connect/Cloud Map. Los secretos y variables se inyectan por
-task definition, nunca vía `.env` en la imagen.
+IAM, Secrets Manager/SSM, una instancia RDS PostgreSQL con 3 bases (`orders_db`, `products_db`,
+`auth_db`), NATS en ECS o gestionado, DNS/TLS y alarmas. Solo `frontend`, `client-gateway` y
+`payments-ms` se exponen por ALB; los demás servicios son internos y se resuelven por Service
+Connect/Cloud Map. Los secretos y variables se inyectan por task definition, nunca vía `.env` en la
+imagen.
 
 ## Consecuencias
 
 - Es un objetivo, **no está implementado**: no hay código Terraform ni pipeline todavía.
-- Antes de production quedan pendientes: endpoints `/health` para ALB/ECS; mover `prisma migrate
-  deploy` de `orders-ms` a una task one-off; persistencia de `products-ms` (EFS o base gestionada);
-  definir MongoDB/NATS gestionados; estrategia de `VITE_PAYMENTS_URL` (imagen por entorno o config
-  runtime); resolver `client-gateway` por Service Connect desde Nginx; y observabilidad (CloudWatch).
+- Antes de producción quedan pendientes: endpoints `/health` para ALB/ECS; mover `prisma migrate
+  deploy` de `orders-ms`, `products-ms` y `auth-ms` a una task one-off; crear la instancia RDS
+  PostgreSQL con las 3 bases; definir NATS gestionado; estrategia de `VITE_PAYMENTS_URL` (imagen por
+  entorno o config runtime); resolver `client-gateway` por Service Connect desde Nginx; y observabilidad
+  (CloudWatch). Para el lab, borrar RDS/ECS/ALB/ECR al terminar (detener RDS se reinicia a los 7 días).
 - Las imágenes construidas hoy deben respetar estas reglas para no generar deuda al migrar.

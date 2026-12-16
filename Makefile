@@ -7,12 +7,13 @@
 #   - frontend/ SPA Vue 3 + Vite
 #
 # Flujo de desarrollo: apps nativas en el host + infraestructura en Docker
-# (docker-compose.dev.yaml levanta solo NATS, PostgreSQL y MongoDB).
+# (docker-compose.dev.yaml levanta NATS y un PostgreSQL con 3 bases: orders_db,
+# products_db y auth_db).
 #
 # Uso rápido:
 #   make help                       # Lista todos los comandos disponibles
 #   make setup                      # Prepara el entorno local
-#   make infra-up                   # Levanta NATS, PostgreSQL y MongoDB (Docker)
+#   make infra-up                   # Levanta NATS y PostgreSQL (Docker)
 #   make dev-client-gateway         # Inicia un servicio en watch (host)
 #   make dev                        # Inicia todos los servicios + frontend en paralelo
 #
@@ -21,7 +22,8 @@
 #   make <target> PNPM=pnpm@10            # Binario/versión de pnpm a utilizar
 #   make <target> DOCKER_COMPOSE="docker-compose"
 #   make db-orders-migrate-deploy ORDERS_DATABASE_URL="postgresql://..."
-#   make db-products-push PRODUCTS_DATABASE_URL="file:/ruta/dev.db"
+#   make db-products-migrate-deploy PRODUCTS_DATABASE_URL="postgresql://..."
+#   make db-auth-migrate-deploy AUTH_DATABASE_URL="postgresql://..."
 #   make test-file FILE=apps/.../archivo.spec.ts
 # ==============================================================================
 
@@ -45,8 +47,9 @@ SERVICES := auth-ms client-gateway orders-ms payments-ms products-ms
 
 # Bases locales por defecto para los targets Prisma (alineadas con
 # docker-compose.dev.yaml). Se pueden sobreescribir por línea de comandos.
-ORDERS_DATABASE_URL ?= postgresql://postgres:123456@localhost:5432/orders_db?schema=public
-PRODUCTS_DATABASE_URL ?= file:$(CURDIR)/apps/products-ms/data/dev.db
+ORDERS_DATABASE_URL ?= postgresql://orders_app:123456@localhost:5432/orders_db?schema=public
+PRODUCTS_DATABASE_URL ?= postgresql://products_app:123456@localhost:5432/products_db?schema=public
+AUTH_DATABASE_URL ?= postgresql://auth_app:123456@localhost:5432/auth_db?schema=public
 
 
 # ==============================================================================
@@ -89,24 +92,23 @@ install: ## Instala dependencias del workspace con pnpm (lockfile estricto)
 	$(PNPM) install --frozen-lockfile
 
 setup: env-dev install prisma-generate ## Prepara el entorno local (.env + dependencias + Prisma)
-	@mkdir -p apps/products-ms/data
 	@echo "✔ Entorno de desarrollo listo"
 	@echo "  Siguientes pasos:"
 	@echo "    make infra-up"
-	@echo "    make db-orders-migrate-deploy && make db-products-push"
+	@echo "    make db-migrate-deploy"
 
 
 # ==============================================================================
 # INFRAESTRUCTURA LOCAL (Docker)
 # ==============================================================================
 # docker-compose.dev.yaml contiene solo dependencias con estado:
-#   NATS, PostgreSQL (orders-ms) y MongoDB (auth-ms).
+#   NATS y PostgreSQL (orders_db, products_db y auth_db en una sola instancia).
 # Las apps corren nativas en el host con hot reload (dev-* / frontend-dev / dev).
 # ==============================================================================
 
 ##@ Infraestructura local (Docker)
 
-infra-up: ## Levanta NATS, PostgreSQL y MongoDB locales en segundo plano
+infra-up: ## Levanta NATS y PostgreSQL local (3 bases) en segundo plano
 	$(DEV_COMPOSE) up -d
 
 infra-down: ## Detiene y elimina la infraestructura local (conserva volúmenes)
@@ -225,16 +227,16 @@ test-file: ## Ejecuta un test puntual (usar: make test-file FILE=ruta/archivo.sp
 # ==============================================================================
 # BASE DE DATOS (Prisma)
 # ==============================================================================
-# Nota: auth-ms no incluye schema Prisma en el repositorio (usa MongoDB nativo);
-# los clientes se generan para orders-ms (PostgreSQL) y products-ms (SQLite).
+# Nota: orders-ms, products-ms y auth-ms usan Prisma + PostgreSQL con migraciones
+# propias (up con migrate dev/deploy; rollback con forward-fix o migrate reset).
 # Los targets de migración/studio usan por defecto las bases locales de
-# docker-compose.dev.yaml (ORDERS_DATABASE_URL / PRODUCTS_DATABASE_URL) y se
-# pueden sobreescribir por línea de comandos o desde el entorno.
+# docker-compose.dev.yaml (ORDERS/PRODUCTS/AUTH_DATABASE_URL) y se pueden
+# sobreescribir por línea de comandos o desde el entorno.
 # ==============================================================================
 
 ##@ Base de datos (Prisma)
 
-prisma-generate: prisma-generate-orders-ms prisma-generate-products-ms ## Genera los clientes Prisma de orders-ms y products-ms
+prisma-generate: prisma-generate-orders-ms prisma-generate-products-ms prisma-generate-auth-ms ## Genera los clientes Prisma de orders-ms, products-ms y auth-ms
 	@echo "✔ Clientes Prisma generados"
 
 prisma-generate-orders-ms: ## Genera el cliente Prisma de orders-ms
@@ -242,6 +244,12 @@ prisma-generate-orders-ms: ## Genera el cliente Prisma de orders-ms
 
 prisma-generate-products-ms: ## Genera el cliente Prisma de products-ms
 	$(PNPM) exec prisma generate --schema=apps/products-ms/prisma/schema.prisma
+
+prisma-generate-auth-ms: ## Genera el cliente Prisma de auth-ms
+	$(PNPM) exec prisma generate --schema=apps/auth-ms/prisma/schema.prisma
+
+db-migrate-deploy: db-orders-migrate-deploy db-products-migrate-deploy db-auth-migrate-deploy ## Aplica las migraciones pendientes de las 3 bases
+	@echo "✔ Migraciones aplicadas en orders_db, products_db y auth_db"
 
 db-orders-migrate-dev: ## Crea/aplica migraciones de orders-ms en desarrollo (PostgreSQL)
 	DATABASE_URL="$(ORDERS_DATABASE_URL)" $(PNPM) exec prisma migrate dev --schema=apps/orders-ms/prisma/schema.prisma
@@ -252,26 +260,41 @@ db-orders-migrate-deploy: ## Aplica migraciones pendientes de orders-ms (Postgre
 db-orders-migrate-status: ## Muestra el estado de migraciones de orders-ms
 	DATABASE_URL="$(ORDERS_DATABASE_URL)" $(PNPM) exec prisma migrate status --schema=apps/orders-ms/prisma/schema.prisma
 
+db-orders-migrate-reset: ## Borra y reaplica migraciones de orders-ms (dev, destructivo)
+	DATABASE_URL="$(ORDERS_DATABASE_URL)" $(PNPM) exec prisma migrate reset --force --skip-seed --schema=apps/orders-ms/prisma/schema.prisma
+
 db-orders-studio: ## Abre Prisma Studio para orders-ms
 	DATABASE_URL="$(ORDERS_DATABASE_URL)" $(PNPM) exec prisma studio --schema=apps/orders-ms/prisma/schema.prisma
 
-db-products-migrate-dev: ## Crea/aplica migraciones de products-ms en desarrollo (SQLite)
-	@mkdir -p apps/products-ms/data
+db-products-migrate-dev: ## Crea/aplica migraciones de products-ms en desarrollo (PostgreSQL)
 	DATABASE_URL="$(PRODUCTS_DATABASE_URL)" $(PNPM) exec prisma migrate dev --schema=apps/products-ms/prisma/schema.prisma
 
-db-products-migrate-deploy: ## Aplica migraciones pendientes de products-ms (SQLite)
-	@mkdir -p apps/products-ms/data
+db-products-migrate-deploy: ## Aplica migraciones pendientes de products-ms (PostgreSQL)
 	DATABASE_URL="$(PRODUCTS_DATABASE_URL)" $(PNPM) exec prisma migrate deploy --schema=apps/products-ms/prisma/schema.prisma
 
 db-products-migrate-status: ## Muestra el estado de migraciones de products-ms
 	DATABASE_URL="$(PRODUCTS_DATABASE_URL)" $(PNPM) exec prisma migrate status --schema=apps/products-ms/prisma/schema.prisma
 
-db-products-push: ## Sincroniza el schema de products-ms con SQLite sin migración (db push)
-	@mkdir -p apps/products-ms/data
-	DATABASE_URL="$(PRODUCTS_DATABASE_URL)" $(PNPM) exec prisma db push --schema=apps/products-ms/prisma/schema.prisma
+db-products-migrate-reset: ## Borra y reaplica migraciones de products-ms (dev, destructivo)
+	DATABASE_URL="$(PRODUCTS_DATABASE_URL)" $(PNPM) exec prisma migrate reset --force --skip-seed --schema=apps/products-ms/prisma/schema.prisma
 
 db-products-studio: ## Abre Prisma Studio para products-ms
 	DATABASE_URL="$(PRODUCTS_DATABASE_URL)" $(PNPM) exec prisma studio --schema=apps/products-ms/prisma/schema.prisma
+
+db-auth-migrate-dev: ## Crea/aplica migraciones de auth-ms en desarrollo (PostgreSQL)
+	DATABASE_URL="$(AUTH_DATABASE_URL)" $(PNPM) exec prisma migrate dev --schema=apps/auth-ms/prisma/schema.prisma
+
+db-auth-migrate-deploy: ## Aplica migraciones pendientes de auth-ms (PostgreSQL)
+	DATABASE_URL="$(AUTH_DATABASE_URL)" $(PNPM) exec prisma migrate deploy --schema=apps/auth-ms/prisma/schema.prisma
+
+db-auth-migrate-status: ## Muestra el estado de migraciones de auth-ms
+	DATABASE_URL="$(AUTH_DATABASE_URL)" $(PNPM) exec prisma migrate status --schema=apps/auth-ms/prisma/schema.prisma
+
+db-auth-migrate-reset: ## Borra y reaplica migraciones de auth-ms (dev, destructivo)
+	DATABASE_URL="$(AUTH_DATABASE_URL)" $(PNPM) exec prisma migrate reset --force --skip-seed --schema=apps/auth-ms/prisma/schema.prisma
+
+db-auth-studio: ## Abre Prisma Studio para auth-ms
+	DATABASE_URL="$(AUTH_DATABASE_URL)" $(PNPM) exec prisma studio --schema=apps/auth-ms/prisma/schema.prisma
 
 
 # ==============================================================================
@@ -302,7 +325,9 @@ clean-all: clean clean-deps ## Ejecuta clean y clean-deps
 	frontend-dev frontend-build frontend-preview \
 	build build-all build-auth-ms build-client-gateway build-orders-ms build-payments-ms build-products-ms \
 	lint format frontend-lint frontend-format test test-watch test-cov test-file \
-	prisma-generate prisma-generate-orders-ms prisma-generate-products-ms \
-	db-orders-migrate-dev db-orders-migrate-deploy db-orders-migrate-status db-orders-studio \
-	db-products-migrate-dev db-products-migrate-deploy db-products-migrate-status db-products-push db-products-studio \
+	prisma-generate prisma-generate-orders-ms prisma-generate-products-ms prisma-generate-auth-ms \
+	db-migrate-deploy \
+	db-orders-migrate-dev db-orders-migrate-deploy db-orders-migrate-status db-orders-migrate-reset db-orders-studio \
+	db-products-migrate-dev db-products-migrate-deploy db-products-migrate-status db-products-migrate-reset db-products-studio \
+	db-auth-migrate-dev db-auth-migrate-deploy db-auth-migrate-status db-auth-migrate-reset db-auth-studio \
 	clean clean-deps clean-all

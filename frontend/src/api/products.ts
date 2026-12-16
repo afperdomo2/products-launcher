@@ -12,16 +12,16 @@ export const productsApi = {
       .get('/products', { params: { page, limit } })
       .then((r) => r.data);
   },
-  get(id: number): Promise<Product> {
+  get(id: string): Promise<Product> {
     return api.get(`/products/${id}`).then((r) => r.data);
   },
   create(data: CreateProductDto): Promise<Product> {
     return api.post('/products', data).then((r) => r.data);
   },
-  update(id: number, data: UpdateProductDto): Promise<Product> {
+  update(id: string, data: UpdateProductDto): Promise<Product> {
     return api.patch(`/products/${id}`, data).then((r) => r.data);
   },
-  remove(id: number): Promise<void> {
+  remove(id: string): Promise<void> {
     return api.delete(`/products/${id}`).then((r) => r.data);
   },
 };

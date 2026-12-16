@@ -17,9 +17,8 @@ desde la raíz del repo.
 
 ```sh
 make setup                      # .env + frontend/.env + pnpm install + clientes Prisma
-make infra-up                   # NATS, PostgreSQL y MongoDB en Docker
-make db-orders-migrate-deploy   # migraciones de orders-ms
-make db-products-push           # sincroniza SQLite de products-ms
+make infra-up                   # NATS y PostgreSQL (3 bases) en Docker
+make db-migrate-deploy          # migraciones de orders-ms, products-ms y auth-ms
 make dev                        # 5 microservicios + frontend en watch
 ```
 

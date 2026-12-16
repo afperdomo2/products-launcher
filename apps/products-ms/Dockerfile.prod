@@ -41,8 +41,6 @@ COPY --from=build /usr/src/app/node_modules ./node_modules
 COPY --from=build /usr/src/app/dist/apps/products-ms ./dist
 COPY --from=build /usr/src/app/apps/products-ms/prisma ./prisma
 
-RUN mkdir -p /usr/src/app/data && chown -R node:node /usr/src/app/prisma /usr/src/app/data
-
 ENV PORT=3000
 
 USER node

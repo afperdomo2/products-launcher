@@ -7,8 +7,8 @@ Monorepo **pnpm** con 5 apps NestJS (`apps/`) y una SPA Vue 3 (`frontend/`). Los
 | Ruta | Rol | Persistencia | HTTP |
 | --- | --- | --- | --- |
 | `apps/client-gateway` | API REST `/api`, Swagger en `/api/docs`, valida JWT delegando en `auth-ms` | — | `:3000` |
-| `apps/auth-ms` | Microservicio NATS; usuarios y JWT (`JWT_SECRET`, expiración 2h) | MongoDB con driver nativo `mongodb` (colección `users`), **no** Prisma | — |
-| `apps/products-ms` | Microservicio NATS; CRUD de productos; auto-seed si la DB está vacía | SQLite + Prisma (`@prisma/products-client`) | — |
+| `apps/auth-ms` | Microservicio NATS; usuarios y JWT (`JWT_SECRET`, expiración 2h) | PostgreSQL + Prisma (`@prisma/auth-client`, tabla `users`, `email` único) | — |
+| `apps/products-ms` | Microservicio NATS; CRUD de productos (sin auto-seed) | PostgreSQL + Prisma (`@prisma/products-client`, tabla `Product`) | — |
 | `apps/orders-ms` | Microservicio NATS; órdenes, ítems y `PaidOrder` | PostgreSQL + Prisma (`@prisma/orders-client`) | — |
 | `apps/payments-ms` | App híbrida REST + NATS; PayPal, webhooks, CORS habilitado | — | `:3003` host (`:3000` contenedor), Swagger `/api/docs` |
 | `libs/common`, `libs/config`, `libs/nats` | Código compartido (`@app/common`, `@app/config`, `@app/nats`) | — | — |
@@ -29,21 +29,22 @@ pnpm test                 # Jest; también test:watch / test:cov
 
 - `pnpm build` sin sufijo **solo compila `client-gateway`** (root de `nest-cli.json`); usá `pnpm build:<app>`. Salida: `dist/apps/<app>/src/main.js`.
 - No hay scripts de test/build/lint por app. Jest está configurado en el `package.json` raíz (`*.spec.ts` bajo `apps/` y `libs/`, `moduleNameMapper` para `@app/*`), pero **hoy no existe ningún spec**: `pnpm test` falla con "No tests found" y no hay `test:e2e`. Un test individual: `pnpm test -- <ruta-al-archivo.spec.ts>`.
-- Prisma de `products-ms` y `orders-ms` genera clients en rutas no estándar (`node_modules/@prisma/products-client` y `node_modules/@prisma/orders-client`, gitignore). Tras un install limpio o cambio de schema corré `pnpm prisma:generate` (o `make prisma-generate`), que genera solo orders y products porque `auth-ms` usa MongoDB nativo.
-- Migraciones: `orders-ms` (PostgreSQL) y `products-ms` (SQLite) tienen `prisma/migrations`. En imágenes `Dockerfile.prod`, `orders-ms` ejecuta `prisma migrate deploy` al arrancar y respalda/restaura el CLI de Prisma alrededor de `pnpm prune --prod`: no elimines ese hack. En desarrollo local usá `make db-orders-migrate-deploy` y `make db-products-push` (apuntan por defecto a la infra local).
+- Prisma de `products-ms`, `orders-ms` y `auth-ms` genera clients en rutas no estándar (`node_modules/@prisma/products-client`, `node_modules/@prisma/orders-client`, `node_modules/@prisma/auth-client`, gitignore). Tras un install limpio o cambio de schema corré `pnpm prisma:generate` (o `make prisma-generate`), que genera los tres.
+- Migraciones: los tres servicios tienen una baseline PostgreSQL en `prisma/migrations` (Prisma no tiene `migrate down`: rollback = forward-fix o `migrate reset` en dev, destructivo). En imágenes `Dockerfile.prod`, los tres ejecutan `prisma migrate deploy` al arrancar y respaldan/restauran el CLI de Prisma alrededor de `pnpm prune --prod`: no elimines ese hack. En desarrollo local usá `make db-migrate-deploy` (o `make db-<servicio>-migrate-reset` en dev).
+- Datos: no hay seeds automáticos; las bases arrancan vacías. `products-ms` ya no hace auto-seed; `auth-ms` crea el primer admin con `POST /api/auth/setup`; los datos fake se cargan manualmente por SQL/scripts. Todos los IDs son UUID v7 (`@default(uuid(7)) @db.Uuid`).
 
 ### Desarrollo local e infraestructura Docker
 
 ```sh
 make setup            # .env + frontend/.env + pnpm install + prisma generate
-make infra-up         # docker-compose.dev.yaml: solo NATS, PostgreSQL y MongoDB
+make infra-up         # docker-compose.dev.yaml: solo NATS y PostgreSQL (3 bases)
 make dev              # todos los servicios + frontend en paralelo
 make dev-<app>        # un servicio en watch (auth-ms | client-gateway | orders-ms | payments-ms | products-ms)
 make frontend-dev     # Vite en :3010
 ```
 
-- `docker-compose.dev.yaml` contiene **solo infraestructura** (NATS `:4222`/`:8222`, Postgres `:5432`, Mongo `:27018`); las apps corren nativas en el host. No hay `Dockerfile.dev` ni compose de producción; `apps/<app>/Dockerfile.prod` y `frontend/Dockerfile.prod` son los artefactos para el futuro deploy ECS/ECR (contexto de build = raíz del repo).
-- Los scripts `pnpm start:dev:*` y los targets `make dev*`/`db-*` fijan por defecto `PORT` y `DATABASE_URL` locales: gateway `3000`, payments `3003`, Mongo `mongodb://root:123456@localhost:27018/auth_db?authSource=admin`, Postgres `postgresql://postgres:123456@localhost:5432/orders_db?schema=public`, SQLite `apps/products-ms/data/dev.db`. Se pueden sobreescribir exportando la variable en la shell (o `ORDERS_DATABASE_URL`/`PRODUCTS_DATABASE_URL` en make).
+- `docker-compose.dev.yaml` contiene **solo infraestructura** (NATS `:4222`/`:8222` y un PostgreSQL `:5432` con 3 bases lógicas `orders_db`, `products_db`, `auth_db` y un usuario por base, creadas por `docker/postgres/init/01-databases.sql`); las apps corren nativas en el host. No hay `Dockerfile.dev` ni compose de producción; `apps/<app>/Dockerfile.prod` y `frontend/Dockerfile.prod` son los artefactos para el futuro deploy ECS/ECR (contexto de build = raíz del repo).
+- Los scripts `pnpm start:dev:*` y los targets `make dev*`/`db-*` fijan por defecto `PORT` y `DATABASE_URL` locales: gateway `3000`, payments `3003`, `orders_app`/`orders_db`, `products_app`/`products_db` y `auth_app`/`auth_db` en `localhost:5432` (usuarios `*_app` con password `123456`). Se pueden sobreescribir exportando la variable en la shell (o `ORDERS_DATABASE_URL`/`PRODUCTS_DATABASE_URL`/`AUTH_DATABASE_URL` en make).
 - `pnpm dev` (vía `scripts/dev.mjs`) corre en paralelo los servicios indicados o todos por defecto, con prefijo por servicio y propagación de señales.
 - `.dockerignore` excluye `.env*`, `node_modules`, `dist`, datos locales y `.terraform` del build context.
 
@@ -63,7 +64,7 @@ make frontend-dev     # Vite en :3010
 ## Config y entorno
 
 - Cada app valida sus variables con Joi en `src/config/envs.config.ts` y lanza error al arrancar si faltan. `NATS_SERVERS` es un string separado por comas que se parte en array. `@app/config` valida `PORT` y `NATS_SERVERS` al importarse (lo usa `NatsModule`), así que cualquier servicio necesita ambos.
-- El código lee `DATABASE_URL` (Mongo en auth, Postgres en orders, SQLite en products) y `BASE_URL` en payments. En desarrollo local los scripts/Makefile fijan defaults apuntando a la infra Docker; en AWS ECS las inyectará la task definition/Terraform (env + secrets). `payments-ms` requiere además `PAYPAL_BASE_URL`, `PAYPAL_CLIENT_ID`, `PAYPAL_SECRET`, `FRONTEND_RETURN_URL` y `FRONTEND_CANCEL_URL`.
+- El código lee `DATABASE_URL` (Postgres en auth, orders y products: una base distinta por servicio) y `BASE_URL` en payments. En desarrollo local los scripts/Makefile fijan defaults apuntando a la infra Docker; en AWS ECS las inyectará la task definition/Terraform (env + secrets). `payments-ms` requiere además `PAYPAL_BASE_URL`, `PAYPAL_CLIENT_ID`, `PAYPAL_SECRET`, `FRONTEND_RETURN_URL` y `FRONTEND_CANCEL_URL`.
 - Las variables `VITE_*` son **build-time** (Vite las embebe en el bundle). Si cambia `VITE_PAYMENTS_URL` hay que rebuildar la imagen del frontend. En dev, `frontend/vite.config.ts` proxea `/api` a `VITE_API_TARGET` (default `http://localhost:3000`); en prod, `frontend/nginx.conf` proxea `/api/` a `client-gateway:3000` y hace fallback de SPA.
 - `.env` y `frontend/.env` están gitignoreados; plantillas: `.env.example` y `frontend/.env.example` (`make env-dev` las crea). `.dockerignore` bloquea `.env*` en builds. No commitear secretos.
 
@@ -72,7 +73,7 @@ make frontend-dev     # Vite en :3010
 - Aliases TS: `@app/common`, `@app/config`, `@app/nats` → `libs/*/src` (también mapeados en Jest). Dentro de cada app se usa `src/...` (baseUrl del `tsconfig.app.json`); entre archivos del mismo módulo, relativo `./...`.
 - Prettier: comillas simples, trailing commas `all`, LF. ESLint raíz con `@typescript-eslint/recommended` + prettier. `any` está permitido y los chequeos estrictos desactivados (`strictNullChecks`, `noImplicitAny`, `strictBindCallApply` en `false`; decoradores activos; `ES2021`/CommonJS). No agregues flags estrictos.
 - Imports agrupados con línea en blanco: Nest/externos, internos (`src/...` o `@app/...`), relativos. No hay plugin de orden de imports.
-- Los servicios Prisma extienden `PrismaClient` e implementan `onModuleInit` con `$connect()`; importá `PrismaClient` desde `@prisma/products-client` / `@prisma/orders-client` (no `@prisma/client`).
+- Los servicios Prisma extienden `PrismaClient` e implementan `onModuleInit` con `$connect()`; importá `PrismaClient` desde `@prisma/products-client` / `@prisma/orders-client` / `@prisma/auth-client` (no `@prisma/client`). IDs de entidades y DTOs/params usan UUID v7 (`@IsUUID('7')`, `new ParseUUIDPipe({ version: '7' })`).
 - Logging con `new Logger('<Clase>')`. En microservicios lanzá `new RpcException({ statusCode: HttpStatus.X, message })`; en el gateway reenviá con `RpcException` y dejá que `RpcCustomExceptionFilter` (exportado desde `@app/common`) mapee a HTTP.
 - DTOs con `class-validator` y `class-transformer` (`@Type(() => Number)` para números que llegan como string). Todos los `main.ts` usan `ValidationPipe({ whitelist: true, forbidNonWhitelisted: true })`.
 - Frontend: Vue con `<script setup>`, stores Pinia, clientes API en `frontend/src/api` (axios con baseURL `/api` y token en `localStorage`; `payments.ts` usa `VITE_PAYMENTS_URL`), tipos en `src/types`, schemas zod/vee-validate en `src/validations/schemas.ts`, alias `@/` → `frontend/src`.

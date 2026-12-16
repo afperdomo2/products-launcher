@@ -26,7 +26,7 @@ export class OrdersController {
   }
 
   @MessagePattern('findOne')
-  findOne(@Payload('id', ParseUUIDPipe) id: string) {
+  findOne(@Payload('id', new ParseUUIDPipe({ version: '7' })) id: string) {
     return this.ordersService.findOne(id);
   }
 

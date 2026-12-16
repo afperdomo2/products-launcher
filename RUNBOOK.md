@@ -36,11 +36,11 @@ Swagger y las herramientas de Docker/Prisma. Cuando exista infraestructura AWS, 
 | --- | --- | --- |
 | `Config validation error: "X" is required` | Falta una variable en `.env` o en el entorno | Completar `.env` (ver tabla de variables en `docs/ARCHITECTURE.md`); `make env-dev` no sobreescribe un `.env` existente. `PORT` y `NATS_SERVERS` son obligatorios en todos los servicios, incluso los que no escuchan HTTP |
 | `Config validation error: ... must be a valid uri` | `BASE_URL`, `FRONTEND_*_URL` o `PAYPAL_BASE_URL` con formato inválido en `payments-ms` | Corregir la URL; `BASE_URL` debe ser pública HTTPS terminada en `/api` (en local, túnel tipo ngrok) |
-| `Cannot find module '@prisma/products-client'` u `orders-client` | Clientes Prisma no generados (install limpio o cambio de schema) | `make prisma-generate` y reintentar |
+| `Cannot find module '@prisma/products-client'`, `orders-client` o `auth-client` | Clientes Prisma no generados (install limpio o cambio de schema) | `make prisma-generate` y reintentar |
 | `EADDRINUSE` en `3000`, `3003` o `3010` | Otro proceso ocupa el puerto (por ejemplo, gateway y un `start:dev` con `PORT` repetido) | `ss -ltnp \| grep -E ':(3000\|3003\|3010)'` y detener el proceso; o exportar otro `PORT` (si cambiás el puerto del gateway, ajustá `VITE_API_TARGET` del frontend) |
-| `ECONNREFUSED` a `localhost:5432`, `27018` o `4222` | Infra Docker caída o puerto mapeado distinto | `make infra-up`, esperar healthchecks (`make infra-ps`), revisar `docker-compose.dev.yaml` y `.env` |
-| `MongoServerError`/timeout en `auth-ms` | Mongo no arrancó o `DATABASE_URL` usa credenciales/base incorrectas | Revisar `make infra-logs SERVICE=db-mongo-users`; default: `mongodb://root:123456@localhost:27018/auth_db?authSource=admin` |
-| `prisma migrate deploy` falla en `orders-ms` | Postgres no listo o migraciones pendientes/rotas | `make db-orders-migrate-status`; luego `make db-orders-migrate-deploy`. Si la DB es descartable en dev: `make db-orders-migrate-dev` |
+| `ECONNREFUSED` a `localhost:5432` o `4222` | Infra Docker caída o puerto mapeado distinto | `make infra-up`, esperar healthchecks (`make infra-ps`), revisar `docker-compose.dev.yaml` y `.env` |
+| `Can't reach database server` / `P1001` en auth, products u orders | PostgreSQL no arrancó, el volumen no se inicializó o `DATABASE_URL` usa credenciales/base incorrectas | Revisar `make infra-logs SERVICE=db-pg`; los defaults son `*_app:123456@localhost:5432/{orders_db,products_db,auth_db}`. Si el volumen es viejo y no tiene las 3 bases: `make infra-down-v && make infra-up && make db-migrate-deploy` |
+| `prisma migrate deploy` falla | Postgres no listo o migraciones pendientes/rotas | `make db-<servicio>-migrate-status`; luego `make db-migrate-deploy`. Si la DB es descartable en dev: `make db-<servicio>-migrate-reset` (destructivo) |
 | Build falla tras tocar Prisma o dependencias | `node_modules` desactualizado | `make install` y `make prisma-generate`; si sigue, `make clean-all && make setup` |
 
 ## 3. Incidentes por servicio
@@ -55,31 +55,35 @@ Swagger y las herramientas de Docker/Prisma. Cuando exista infraestructura AWS, 
   dev, verificar `JWT_SECRET` en `.env` y reiniciar `auth-ms` y gateway.
 - **Swagger no responde:** proceso caído o puerto ocupado; revisar `PORT` y logs.
 
-### `auth-ms` (NATS + MongoDB)
+### `auth-ms` (NATS + PostgreSQL)
 
 - **Login devuelve `Invalid credentials`:** usuario inexistente o contraseña incorrecta. Verificar en
-  Mongo (dev):
+  Postgres (dev):
 
   ```sh
-  docker compose -f docker-compose.dev.yaml exec db-mongo-users \
-    mongosh -u root -p 123456 --authenticationDatabase admin auth_db \
-    --eval 'db.users.find({}, { email: 1, isSystemUser: 1 }).pretty()'
+  docker compose -f docker-compose.dev.yaml exec db-pg \
+    psql -U auth_app -d auth_db \
+    -c 'SELECT id, email, is_system_user FROM users;'
   ```
 
-- **El frontend siempre redirige a `/setup`:** no hay usuario con `isSystemUser: true`, o el gateway
+- **El frontend siempre redirige a `/setup`:** no hay usuario con `is_system_user: true`, o el gateway
   no puede consultar `has-system-user` (auth caído, por eso el router asume `false`). Si la DB está
   vacía, crearlo desde `/setup` o `POST /api/auth/setup`; si ya existe, revisar logs de `auth-ms` y NATS.
+- **Error `Unique constraint failed on the fields: (email)`:** ya existe un usuario con ese email; el
+  índice único lo garantiza en la base.
 - **Tokens recién emitidos inválidos:** `JWT_SECRET` cambió o está vacío en `auth-ms`; reiniciar los
   servicios afectados con el mismo secreto.
 
-### `products-ms` (NATS + SQLite)
+### `products-ms` (NATS + PostgreSQL)
 
-- **Catálogo vacío:** el auto-seed solo corre al arrancar con la DB vacía; si la DB no está accesible
-  o tiene datos, no siembra. Revisar log `Seeding initial products...` / `skipping seed` y que
-  `DATABASE_URL` apunte a `apps/products-ms/data/dev.db`.
-- **Error de SQLite (`unable to open database file`):** falta el directorio `apps/products-ms/data/`
-  o permisos. En dev se puede reinicializar la base (**borra los datos locales**):
-  `rm apps/products-ms/data/dev.db && make db-products-push` y reiniciar el servicio.
+- **Catálogo vacío:** no hay auto-seed; la base arranca vacía y los productos se crean por
+  `POST /api/products` (o con un script/SQL manual). Verificar que
+  `DATABASE_URL` apunte a `products_db`.
+- **Errores de conexión/migración:** revisar `make db-products-migrate-status`; aplicar con
+  `make db-migrate-deploy`. En dev se puede reinicializar la base (**borra los datos locales**):
+  `make db-products-migrate-reset` y reiniciar el servicio.
+- **`ParseUUIDPipe` / 400 al buscar un producto:** los IDs de producto son UUID v7 (no enteros);
+  copiar el `id` completo desde `GET /api/products` o `make db-products-studio`.
 - **No descuenta stock o `validateProducts` falla:** el producto no existe, está `available: false`
   o sin stock; revisar con `make db-products-studio` o `GET /api/products`.
 
@@ -94,10 +98,13 @@ Swagger y las herramientas de Docker/Prisma. Cuando exista infraestructura AWS, 
 - **Inspección de datos en dev:**
 
   ```sh
-  docker compose -f docker-compose.dev.yaml exec db-pg-orders \
-    psql -U postgres -d orders_db \
+  docker compose -f docker-compose.dev.yaml exec db-pg \
+    psql -U orders_app -d orders_db \
     -c 'SELECT id, status, paid, total_amount, created_at FROM orders ORDER BY created_at DESC LIMIT 10;'
   ```
+
+  `orders.product_id`/`user_id` son UUID; `product_id` referencia lógicamente a `products_db` y
+  `user_id` a `auth_db` (sin FK entre bases). Cada base se consulta con su propio usuario/base.
 
 ### `payments-ms` (HTTP `:3003` + NATS)
 
@@ -131,9 +138,7 @@ Swagger y las herramientas de Docker/Prisma. Cuando exista infraestructura AWS, 
 | Componente | Verificar | Reiniciar | Precaución |
 | --- | --- | --- | --- |
 | NATS | `curl -s http://localhost:8222/varz`; `make infra-logs SERVICE=nats-server` | `make infra-up` | NATS core no persiste mensajes en vuelo: una caída puede perder eventos (`payment.created`) |
-| PostgreSQL | `make infra-ps` (healthy); logs `SERVICE=db-pg-orders` | `make infra-up` | `make infra-down-v` borra los datos |
-| MongoDB | `make infra-ps` (healthy); logs `SERVICE=db-mongo-users` | `make infra-up` | `make infra-down-v` borra los datos |
-| SQLite (`products-ms`) | Archivo `apps/products-ms/data/dev.db` | Reiniciar `products-ms` | Borrar el archivo pierde productos locales (el seed se regenera) |
+| PostgreSQL | `make infra-ps` (healthy); logs `SERVICE=db-pg` | `make infra-up` | `make infra-down-v` borra los datos de las 3 bases (`orders_db`, `products_db`, `auth_db`) |
 
 `make infra-down` conserva volúmenes; `make infra-down-v` los elimina.
 
@@ -161,7 +166,9 @@ marca la orden `PAID`/`paid` y crea `PaidOrder`.
   `make dev-<app>` o `make dev`. Los microservicios no guardan estado en memoria.
 - **Reconstrucción limpia (dev):** `make clean && make setup && make build`.
 - **Reset total de infra local (destructivo):** `make infra-down-v && make infra-up` y volver a correr
-  migraciones/sync (`make db-orders-migrate-deploy`, `make db-products-push`).
+  las migraciones (`make db-migrate-deploy`). Las bases quedan vacías (no hay seeds).
+- **Rollback de esquema:** Prisma no genera migraciones `down`; crear una nueva migración que revierta
+  el cambio (forward-fix) o, en local, `make db-<servicio>-migrate-reset` (borra datos y reaplica).
 - **Producción/AWS:** todavía no hay pipeline ni despliegue; el rollback se define cuando se implemente
   Terraform/ECS (imágenes ECR inmutables por SHA y rollback a task definition anterior).
 

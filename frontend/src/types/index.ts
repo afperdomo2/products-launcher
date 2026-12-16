@@ -10,7 +10,7 @@ export interface AuthResponse {
 }
 
 export interface Product {
-  id: number;
+  id: string;
   name: string;
   description: string;
   price: number;
@@ -50,7 +50,7 @@ export interface PaginatedResponse<T> {
 export type OrderStatus = 'PENDING' | 'PAID' | 'DELIVERED' | 'CANCELLED';
 
 export interface OrderItem {
-  productId: number;
+  productId: string;
   quantity: number;
   price: number;
   product?: string;
@@ -75,7 +75,7 @@ export interface Order {
 }
 
 export interface CreateOrderItem {
-  productId: number;
+  productId: string;
   quantity: number;
 }
 

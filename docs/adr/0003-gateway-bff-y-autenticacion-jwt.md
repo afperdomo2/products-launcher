@@ -12,9 +12,9 @@ deberían exponer HTTP ni implementar cada uno su propia validación de usuarios
 
 `client-gateway` es la única API REST general (`/api`, Swagger en `/api/docs`). Valida el JWT
 llamando por NATS a `auth-ms` (`auth.verify.user`), adjunta `user`/`token` a la request y traduce
-`RpcException` a errores HTTP con `RpcCustomExceptionFilter`. `auth-ms` guarda usuarios en Mongo
-(password con bcrypt), emite JWT firmados con `JWT_SECRET` de 2 h y gestiona el primer usuario del
-sistema vía `GET /api/auth/has-system-user` y `POST /api/auth/setup`.
+`RpcException` a errores HTTP con `RpcCustomExceptionFilter`. `auth-ms` guarda usuarios en PostgreSQL
+(Prisma, password con bcrypt, `email` único), emite JWT firmados con `JWT_SECRET` de 2 h y gestiona el
+primer usuario del sistema vía `GET /api/auth/has-system-user` y `POST /api/auth/setup`.
 
 ## Consecuencias
 

@@ -47,7 +47,7 @@ export const useCartStore = defineStore('cart', () => {
     return { success: true, message: 'Producto agregado al carrito' };
   }
 
-  function updateQuantity(productId: number, quantity: number) {
+  function updateQuantity(productId: string, quantity: number) {
     const item = items.value.find((i) => i.product.id === productId);
     if (!item) return { success: false, message: 'Producto no encontrado' };
 
@@ -67,7 +67,7 @@ export const useCartStore = defineStore('cart', () => {
     return { success: true, message: 'Cantidad actualizada' };
   }
 
-  function removeItem(productId: number) {
+  function removeItem(productId: string) {
     const idx = items.value.findIndex((item) => item.product.id === productId);
     if (idx !== -1) {
       items.value.splice(idx, 1);

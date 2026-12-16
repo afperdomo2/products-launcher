@@ -1,4 +1,4 @@
-import { Body, Controller, ParseIntPipe } from '@nestjs/common';
+import { Body, Controller, ParseUUIDPipe } from '@nestjs/common';
 import { MessagePattern, Payload } from '@nestjs/microservices';
 import { PaginationDto } from 'src/common/dto/pagination.dto';
 import { CreateProductDto } from './dto/create-product.dto';
@@ -20,7 +20,7 @@ export class ProductsController {
   }
 
   @MessagePattern({ cmd: 'findOne' })
-  findOne(@Payload('id', ParseIntPipe) id: number) {
+  findOne(@Payload('id', new ParseUUIDPipe({ version: '7' })) id: string) {
     return this.productsService.findOne(id);
   }
 
@@ -31,12 +31,12 @@ export class ProductsController {
   }
 
   @MessagePattern({ cmd: 'remove' })
-  remove(@Payload('id', ParseIntPipe) id: number) {
+  remove(@Payload('id', new ParseUUIDPipe({ version: '7' })) id: string) {
     return this.productsService.remove(id);
   }
 
   @MessagePattern({ cmd: 'validateProducts' })
-  validateProducts(@Payload() ids: number[]) {
+  validateProducts(@Payload() ids: string[]) {
     return this.productsService.validateProducts(ids);
   }
 }

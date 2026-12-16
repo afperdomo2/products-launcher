@@ -43,14 +43,14 @@ export const useProductsAdminStore = defineStore('productsAdmin', () => {
     return product;
   }
 
-  async function update(id: number, data: UpdateProductDto) {
+  async function update(id: string, data: UpdateProductDto) {
     const updated = await productsApi.update(id, data);
     const idx = products.value.findIndex((p) => p.id === id);
     if (idx !== -1) products.value[idx] = updated;
     return updated;
   }
 
-  async function remove(id: number) {
+  async function remove(id: string) {
     await productsApi.remove(id);
     products.value = products.value.filter((p) => p.id !== id);
   }

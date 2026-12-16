@@ -1,10 +1,9 @@
-import { IsNotEmpty, IsNumber, IsPositive } from 'class-validator';
+import { IsNotEmpty, IsNumber, IsPositive, IsUUID } from 'class-validator';
 
 export class OrderItemDto {
-  @IsNumber()
-  @IsPositive()
+  @IsUUID('7')
   @IsNotEmpty()
-  productId: number;
+  productId: string;
 
   @IsNumber()
   @IsPositive()

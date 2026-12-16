@@ -83,7 +83,7 @@ export class OrdersController {
   @ApiOperation({ summary: 'Get an order by ID' })
   @ApiUnauthorizedResponse({ description: 'Invalid token' })
   @ApiBearerAuth()
-  async findOne(@Param('id', ParseUUIDPipe) id: string) {
+  async findOne(@Param('id', new ParseUUIDPipe({ version: '7' })) id: string) {
     try {
       return await firstValueFrom(this.client.send('findOne', { id }));
     } catch (error) {
@@ -97,7 +97,7 @@ export class OrdersController {
   @ApiUnauthorizedResponse({ description: 'Invalid token' })
   @ApiBearerAuth()
   changeStatus(
-    @Param('id', ParseUUIDPipe) id: string,
+    @Param('id', new ParseUUIDPipe({ version: '7' })) id: string,
     @Body() statusDto: StatusDto,
   ) {
     try {

@@ -35,7 +35,7 @@
 | --- | --- | --- |
 | [Node.js](https://nodejs.org/) | `20.14.0` | Runtime de las apps NestJS y build del frontend |
 | [pnpm](https://pnpm.io/) | `10.30.3` | Gestor de paquetes del workspace |
-| [Docker](https://www.docker.com/) + Compose | actual | Solo para NATS, PostgreSQL y MongoDB locales |
+| [Docker](https://www.docker.com/) + Compose | actual | Solo para NATS y PostgreSQL local (3 bases) |
 
 Las versiones están fijadas en los Dockerfiles de producción; podés activarlas con `corepack enable`.
 
@@ -49,7 +49,7 @@ node -v && pnpm -v && docker compose version
 
 ![Diagrama del entorno de desarrollo local de Products Launcher](docs/diagrams/development-environment.png)
 
-> Diagrama del entorno local de desarrollo: apps nativas en el host y NATS/PostgreSQL/MongoDB en Docker.
+> Diagrama del entorno local de desarrollo: apps nativas en el host y NATS + PostgreSQL (3 bases) en Docker.
 > Variantes: [tema oscuro](docs/diagrams/development-environment-dark.png) ·
 > [HTML autocontenido](docs/diagrams/development-environment.html). Más detalle en
 > [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#entornos). Staging y producción en AWS (ECS + ECR + Terraform)
@@ -59,7 +59,7 @@ node -v && pnpm -v && docker compose version
 | --- | --- |
 | Frontend | Vue 3, Vite, Pinia, Vue Router |
 | Backend | NestJS 10, NATS, JWT |
-| Datos | MongoDB (`auth-ms`), PostgreSQL + Prisma (`orders-ms`), SQLite + Prisma (`products-ms`) |
+| Datos | PostgreSQL + Prisma (una base por microservicio: `orders_db`, `products_db`, `auth_db`) · IDs UUID v7 |
 | Pagos | PayPal (API + webhooks) |
 | Contenedores / despliegue | `Dockerfile.prod` por servicio · AWS ECS + ECR + Terraform (pendiente) |
 
@@ -96,17 +96,16 @@ cp frontend/.env.example frontend/.env
 
 ```sh
 make setup                      # .env + frontend/.env + pnpm install + clientes Prisma
-make infra-up                   # NATS :4222/:8222, PostgreSQL :5432, MongoDB :27018
-make db-orders-migrate-deploy   # aplica migraciones de orders-ms
-make db-products-push           # crea/sincroniza SQLite de products-ms
+make infra-up                   # NATS :4222/:8222 + PostgreSQL :5432 (3 bases)
+make db-migrate-deploy          # aplica migraciones de orders-ms, products-ms y auth-ms
 ```
 
 <a id="desarrollo"></a>
 
 ## 5. 💻 Desarrollo local (recomendado: apps nativas + infra Docker)
 
-`docker-compose.dev.yaml` levanta **solo infraestructura** (NATS, PostgreSQL y MongoDB). Las apps y el
-frontend corren nativas en el host con hot reload y debug.
+`docker-compose.dev.yaml` levanta **solo infraestructura** (NATS y un PostgreSQL con 3 bases:
+`orders_db`, `products_db` y `auth_db`). Las apps y el frontend corren nativas en el host con hot reload y debug.
 
 ```sh
 # Día a día (elegí una opción)
@@ -135,9 +134,9 @@ y aliases como `gateway`, `auth`, `products`, `orders`, `payments`, `web`), `pnp
 | Monitor NATS | <http://localhost:8222> | Estado del broker local |
 
 - Los scripts fijan por defecto `PORT` y `DATABASE_URL` locales de cada servicio: gateway `:3000`,
-  payments `:3003`, Mongo `mongodb://root:123456@localhost:27018/auth_db?authSource=admin`,
-  Postgres `postgresql://postgres:123456@localhost:5432/orders_db?schema=public`,
-  SQLite en `apps/products-ms/data/dev.db` (se puede sobreescribir exportando la variable en la shell).
+  payments `:3003` y las 3 bases en el PostgreSQL local (`:5432`):
+  `orders_app`/`orders_db`, `products_app`/`products_db` y `auth_app`/`auth_db` (se pueden sobreescribir
+  exportando la variable en la shell).
 - Webhook de PayPal: `BASE_URL` en `.env` debe ser una URL pública HTTPS terminada en `/api`
   (en local se puede usar ngrok para exponer el puerto `3003`). Las redirecciones post-pago usan
   `FRONTEND_RETURN_URL` y `FRONTEND_CANCEL_URL`.
@@ -146,33 +145,54 @@ y aliases como `gateway`, `auth`, `products`, `orders`, `payments`, `web`), `pnp
 
 ## 6. 🗄️ Base de datos (Prisma)
 
-| Servicio | Motor | Acceso | Notas |
+| Servicio | Motor | Acceso | Base / usuario local |
 | --- | --- | --- | --- |
-| `auth-ms` | MongoDB | Driver nativo `mongodb` | Colección `users`; no usa Prisma |
-| `orders-ms` | PostgreSQL | Prisma `@prisma/orders-client` | Migraciones en `prisma/migrations` |
-| `products-ms` | SQLite | Prisma `@prisma/products-client` | Auto-seed si la DB está vacía |
+| `auth-ms` | PostgreSQL | Prisma `@prisma/auth-client` (`User`) | `auth_db` / `auth_app` |
+| `orders-ms` | PostgreSQL | Prisma `@prisma/orders-client` (`Order`, `OrderItem`, `PaidOrder`) | `orders_db` / `orders_app` |
+| `products-ms` | PostgreSQL | Prisma `@prisma/products-client` (`Product`) | `products_db` / `products_app` |
 
-Los clientes se generan en rutas no estándar (`node_modules/@prisma/products-client` y
-`node_modules/@prisma/orders-client`); tras un install limpio o cambio de schema:
+- Un solo PostgreSQL local (y en AWS, una sola instancia RDS) con **3 bases lógicas y 3 usuarios**;
+  `docker/postgres/init/01-databases.sql` las crea al inicializar el volumen.
+- Todos los IDs son **UUID v7** (`@default(uuid(7)) @db.Uuid`, tipo nativo `uuid`).
+- **No hay seeds automáticos**: las bases arrancan vacías; `auth-ms` crea el primer admin vía
+  `POST /api/auth/setup` y los datos fake se cargan manualmente con SQL o scripts.
+- Migraciones: cada servicio tiene su baseline en `prisma/migrations`; se aplican con
+  `prisma migrate deploy`. No hay migraciones `down`: el rollback es forward-fix con una nueva
+  migración o `migrate reset` en desarrollo (destructivo).
+- Los clientes se generan en rutas no estándar (`node_modules/@prisma/products-client`,
+  `node_modules/@prisma/orders-client` y `node_modules/@prisma/auth-client`); tras un install limpio o
+  cambio de schema:
 
 ```sh
 make prisma-generate            # o pnpm prisma:generate
 ```
 
 Targets disponibles (por defecto apuntan a la infra local; se pueden sobreescribir con
-`ORDERS_DATABASE_URL=...` / `PRODUCTS_DATABASE_URL=...`):
+`ORDERS_DATABASE_URL=...` / `PRODUCTS_DATABASE_URL=...` / `AUTH_DATABASE_URL=...`):
 
 ```sh
+make db-migrate-deploy          # aplica migraciones de las 3 bases
+
 # orders-ms (PostgreSQL)
 make db-orders-migrate-deploy
 make db-orders-migrate-dev
 make db-orders-migrate-status
+make db-orders-migrate-reset
 make db-orders-studio
 
-# products-ms (SQLite)
-make db-products-push
+# products-ms (PostgreSQL)
 make db-products-migrate-deploy
+make db-products-migrate-dev
+make db-products-migrate-status
+make db-products-migrate-reset
 make db-products-studio
+
+# auth-ms (PostgreSQL)
+make db-auth-migrate-deploy
+make db-auth-migrate-dev
+make db-auth-migrate-status
+make db-auth-migrate-reset
+make db-auth-studio
 ```
 
 <a id="build-calidad-tests"></a>
@@ -227,7 +247,7 @@ staging/producción se gestionará con variables y `secrets` de ECS inyectados p
 | --- | --- |
 | `JWT_SECRET` | Firma y verificación de JWT |
 | `NATS_SERVERS` | Endpoint(s) de NATS (lista separada por comas) |
-| `DATABASE_URL` | Conexión a MongoDB / PostgreSQL / SQLite según el servicio |
+| `DATABASE_URL` | Conexión a la base PostgreSQL del servicio (`orders_db`, `products_db` o `auth_db`) |
 | `BASE_URL` | URL pública HTTPS con `/api` para el webhook de PayPal |
 | `PAYPAL_BASE_URL` | `https://api-m.paypal.com` en staging/producción |
 | `PAYPAL_CLIENT_ID`, `PAYPAL_SECRET` | Credenciales de la app de PayPal |
@@ -236,14 +256,16 @@ staging/producción se gestionará con variables y `secrets` de ECS inyectados p
 
 ### 8.3 Migraciones y persistencia
 
-- `orders-ms` ejecuta `prisma migrate deploy` en su `CMD` (el Dockerfile respalda y restaura el CLI de
-  Prisma alrededor del prune). En ECS conviene moverlo a una task one-off para evitar carreras entre tasks.
-- `products-ms` persiste SQLite en `/usr/src/app/data`; en Fargate requerirá EFS o migrar a una DB gestionada.
+- `orders-ms`, `products-ms` y `auth-ms` ejecutan `prisma migrate deploy` en su `CMD` (los Dockerfiles
+  respaldan y restauran el CLI de Prisma alrededor del prune). En ECS conviene moverlo a una task
+  one-off para evitar carreras entre tasks.
+- Los tres servicios apuntan a una única instancia RDS PostgreSQL con tres bases y usuarios separados
+  (misma topología que el PostgreSQL local); ya no hay SQLite ni MongoDB.
 
 ### 8.4 Pendientes AWS
 
-Healthchecks `/health`, Secrets Manager/SSM, Service Connect/Nginx, persistencia de `products-ms`, NATS y
-Mongo gestionados, Terraform y CI/CD: ver [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#destino-aws).
+Healthchecks `/health`, Secrets Manager/SSM, Service Connect/Nginx, instancia RDS PostgreSQL única con
+3 bases, NATS gestionado, Terraform y CI/CD: ver [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#destino-aws).
 
 <a id="documentacion"></a>
 
