@@ -1,6 +1,8 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
 import { authApi } from '@/api/auth';
+import { queryClient } from '@/queryClient';
+import { authKeys } from '@/queries/auth';
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -70,24 +72,19 @@ const router = createRouter({
   ],
 });
 
-let hasSystemUserCheck = false;
-let hasSystemUser: boolean | null = null;
-
-export function markSystemUserCreated() {
-  hasSystemUser = true;
-  hasSystemUserCheck = true;
-}
-
 router.beforeEach(async (to) => {
   const authStore = useAuthStore();
 
-  if (!hasSystemUserCheck) {
-    try {
-      hasSystemUser = await authApi.hasSystemUser();
-      hasSystemUserCheck = true;
-    } catch {
-      hasSystemUser = false;
-    }
+  let hasSystemUser = false;
+  try {
+    hasSystemUser = await queryClient.fetchQuery({
+      queryKey: authKeys.systemUser,
+      queryFn: () => authApi.hasSystemUser(),
+      staleTime: Infinity,
+      retry: false,
+    });
+  } catch {
+    hasSystemUser = false;
   }
 
   if (!hasSystemUser && to.name !== 'Setup') {

@@ -3,7 +3,7 @@
     <ToastContainer />
     <AppNavbar
       v-if="authStore.isAuthenticated()"
-      :user="authStore.user"
+      :user="user"
       @logout="handleLogout"
     />
     <router-view @add-to-cart="handleAddToCart" @buy-now="handleBuyNow" />
@@ -14,8 +14,10 @@
 
 <script setup lang="ts">
 import { ref } from 'vue';
+import { useQueryClient } from '@tanstack/vue-query';
 import { useAuthStore } from '@/stores/auth';
 import { useCartStore } from '@/stores/cart';
+import { useMeQuery } from '@/queries/auth';
 import { useRouter } from 'vue-router';
 import { useToast } from '@/composables/useToast';
 import { useInstallPrompt } from '@/composables/useInstallPrompt';
@@ -27,6 +29,8 @@ import type { Product } from '@/types';
 
 const authStore = useAuthStore();
 const cartStore = useCartStore();
+const queryClient = useQueryClient();
+const { data: user } = useMeQuery();
 const router = useRouter();
 const toast = useToast();
 
@@ -38,6 +42,7 @@ const showConfirmModal = ref(false);
 
 function handleLogout() {
   authStore.logout();
+  queryClient.clear();
   router.push('/login');
 }
 

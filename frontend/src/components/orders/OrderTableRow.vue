@@ -88,9 +88,11 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { useQueryClient } from '@tanstack/vue-query';
 import type { Order } from '@/types';
 import { ordersApi } from '@/api/orders';
-import { useOrdersStore } from '@/stores/orders';
+import { getApiErrorMessage } from '@/api/errors';
+import { orderKeys, useChangeOrderStatusMutation } from '@/queries/orders';
 import { useModal } from '@/composables/useModal';
 import { useToast } from '@/composables/useToast';
 import { IconEye, IconCreditCard, IconTruck, IconX } from '@tabler/icons-vue';
@@ -108,7 +110,8 @@ const detailsModal = useModal<Order>();
 const paymentModal = useModal<Order>();
 const loadingDetails = ref(false);
 const { success, error } = useToast();
-const ordersStore = useOrdersStore();
+const queryClient = useQueryClient();
+const { mutate: changeStatus } = useChangeOrderStatusMutation();
 
 const shortId = computed(() => props.order.id.slice(0, 8));
 
@@ -123,10 +126,13 @@ const formattedDate = computed(() => {
 async function handleViewDetails() {
   loadingDetails.value = true;
   try {
-    const fullOrder = await ordersApi.get(props.order.id);
+    const fullOrder = await queryClient.fetchQuery({
+      queryKey: orderKeys.detail(props.order.id),
+      queryFn: () => ordersApi.get(props.order.id),
+    });
     detailsModal.openWith(fullOrder);
-  } catch (error) {
-    console.error('Error fetching order details:', error);
+  } catch (err) {
+    error(getApiErrorMessage(err, 'Error al cargar los detalles del pedido'));
   } finally {
     loadingDetails.value = false;
   }
@@ -136,32 +142,44 @@ function handleOpenPayment() {
   paymentModal.openWith(props.order);
 }
 
-async function handleDeliver() {
+function handleDeliver() {
   const confirmDeliver = window.confirm(
     '¿Estás seguro de que deseas marcar este pedido como entregado?',
   );
   if (!confirmDeliver) return;
 
-  try {
-    await ordersStore.changeStatus(props.order.id, 'DELIVERED');
-    success('Pedido marcado como entregado');
-  } catch (err) {
-    error('Error al actualizar el estado del pedido');
-  }
+  changeStatus(
+    { id: props.order.id, status: 'DELIVERED' },
+    {
+      onSuccess: () => {
+        success('Pedido marcado como entregado');
+      },
+      onError: (err) => {
+        error(
+          getApiErrorMessage(err, 'Error al actualizar el estado del pedido'),
+        );
+      },
+    },
+  );
 }
 
-async function handleCancel() {
+function handleCancel() {
   const confirmCancel = window.confirm(
     '¿Estás seguro de que deseas cancelar este pedido?',
   );
   if (!confirmCancel) return;
 
-  try {
-    await ordersStore.changeStatus(props.order.id, 'CANCELLED');
-    success('Pedido cancelado');
-  } catch (err) {
-    error('Error al cancelar el pedido');
-  }
+  changeStatus(
+    { id: props.order.id, status: 'CANCELLED' },
+    {
+      onSuccess: () => {
+        success('Pedido cancelado');
+      },
+      onError: (err) => {
+        error(getApiErrorMessage(err, 'Error al cancelar el pedido'));
+      },
+    },
+  );
 }
 </script>
 

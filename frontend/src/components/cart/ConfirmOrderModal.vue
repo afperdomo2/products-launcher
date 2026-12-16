@@ -95,11 +95,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useCartStore } from '@/stores/cart';
 import { useAuthStore } from '@/stores/auth';
-import { ordersApi } from '@/api/orders';
+import { useCreateOrderMutation } from '@/queries/orders';
+import { getApiErrorMessage } from '@/api/errors';
 import BaseModal from '@/components/ui/BaseModal.vue';
 import BaseButton from '@/components/ui/BaseButton.vue';
 
@@ -115,8 +116,25 @@ const router = useRouter();
 const cartStore = useCartStore();
 const authStore = useAuthStore();
 
-const loading = ref(false);
-const error = ref<string | null>(null);
+const {
+  mutateAsync: createOrder,
+  isPending: loading,
+  isError,
+  error: mutationError,
+  reset,
+} = useCreateOrderMutation();
+
+const localError = ref<string | null>(null);
+const error = computed(
+  () =>
+    localError.value ??
+    (isError.value
+      ? getApiErrorMessage(
+          mutationError.value,
+          'Error al crear el pedido. Intenta de nuevo.',
+        )
+      : null),
+);
 const success = ref(false);
 const isOpen = ref(props.modelValue);
 
@@ -125,8 +143,9 @@ watch(
   (value) => {
     isOpen.value = value;
     if (!value) {
-      error.value = null;
+      localError.value = null;
       success.value = false;
+      reset();
     }
   },
 );
@@ -148,33 +167,23 @@ function handleCancel() {
 
 async function handleConfirm() {
   if (!authStore.isAuthenticated()) {
-    error.value = 'Debes iniciar sesión para realizar un pedido';
+    localError.value = 'Debes iniciar sesión para realizar un pedido';
     return;
   }
 
-  loading.value = true;
-  error.value = null;
+  localError.value = null;
 
   try {
     const items = cartStore.getOrderItems();
-    await ordersApi.create({ items });
+    await createOrder({ items });
     success.value = true;
     cartStore.clearCart();
     setTimeout(() => {
       emit('update:modelValue', false);
       router.push('/orders');
     }, 2000);
-  } catch (e: any) {
-    const message = e.response?.data?.message;
-    if (Array.isArray(message)) {
-      error.value = message.join(', ');
-    } else if (typeof message === 'string') {
-      error.value = message;
-    } else {
-      error.value = 'Error al crear el pedido. Intenta de nuevo.';
-    }
-  } finally {
-    loading.value = false;
+  } catch {
+    // error derived from mutation
   }
 }
 </script>

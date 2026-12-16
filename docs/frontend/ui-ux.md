@@ -43,9 +43,9 @@
 
 ## Estados y feedback
 
-- **Cargando**: `v-if="store.loading && !items.length"` con bloque `.loading` (“Cargando ...”); no tapar la lista ya cargada durante refrescos/paginación.
+- **Cargando**: `v-if="isPending && !items.length"` con bloque `.loading` (“Cargando ...”); no tapar la lista ya cargada durante refrescos/paginación.
 - **Vacío**: slot `#empty` de `BaseTable` (“No hay productos/usuarios”).
-- **Error**: banner `.error-banner` arriba de la tabla con `store.error`.
+- **Error**: banner `.error-banner` arriba de la tabla con el mensaje de la query/mutation (`getApiErrorMessage`).
 - **Confirmaciones destructivas**: `window.confirm(...)` con texto en español antes de eliminar/cancelar.
 - **Éxito/error de acciones**: `useToast()` (`toast.success(...)`, `toast.error(...)`).
 - **Modales**: `useModal<T>()` → `isOpen`, `data`, `open()`, `openWith(item)`, `close()`.
@@ -59,7 +59,7 @@ Cada listado (`ProductsView`, `OrdersView`, `UsersView`) sigue el mismo patrón:
 3. `BaseModal` para crear y editar.
 4. Estado `.loading` inicial.
 5. `BaseTable` con `columns` y un componente `*TableRow.vue` por dominio.
-6. `BasePagination` conectada a `meta` del store.
+6. `BasePagination` conectada a `meta` de la query.
 
 - **IDs UUID**: nunca mostrar el UUID completo en la tabla. Mostrar prefijo de 8 caracteres (monoespaciado, `:title` con el UUID completo, `text-overflow: ellipsis`, `white-space: nowrap`). Referencias: `ProductTableRow.vue`, `OrderTableRow.vue`.
 - Columnas de acciones con ancho fijo y botones `size="sm"` con icono.

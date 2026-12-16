@@ -105,52 +105,58 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { computed, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { paymentsApi } from '@/api/payments';
-import type { CapturePaymentResponse } from '@/types';
+import axios from 'axios';
+import { useCapturePaymentMutation } from '@/queries/payments';
+import { getApiErrorMessage } from '@/api/errors';
 
 type State = 'processing' | 'captured' | 'error';
 
 const route = useRoute();
 const router = useRouter();
 
-const state = ref<State>('processing');
-const captureResult = ref<CapturePaymentResponse | null>(null);
-const errorMessage = ref<string>('');
-const alreadyCaptured = ref(false);
+const token = computed(() => route.query.token as string | undefined);
 
-onMounted(async () => {
-  const token = route.query.token as string | undefined;
+const {
+  mutate: capture,
+  isPending,
+  isSuccess,
+  isError,
+  data: captureResult,
+  error,
+} = useCapturePaymentMutation();
 
-  if (!token) {
-    state.value = 'error';
-    errorMessage.value = 'No se recibió el token de pago de PayPal.';
-    return;
-  }
+const state = computed<State>(() => {
+  if (!token.value) return 'error';
+  if (isPending.value) return 'processing';
+  if (isSuccess.value) return 'captured';
+  if (isError.value) return 'error';
+  return 'processing';
+});
 
-  try {
-    captureResult.value = await paymentsApi.captureOrder(token);
-    state.value = 'captured';
-  } catch (err) {
-    const axiosError = err as any;
-    const rawMessage = axiosError?.response?.data?.message;
-    const message =
-      typeof rawMessage === 'string'
-        ? rawMessage
-        : Array.isArray(rawMessage)
-          ? rawMessage.join('. ')
-          : '';
-    if (
-      axiosError?.response?.status === 422 ||
-      message.toLowerCase().includes('already') ||
-      message.toLowerCase().includes('captured')
-    ) {
-      alreadyCaptured.value = true;
-    } else if (message) {
-      errorMessage.value = message;
-    }
-    state.value = 'error';
+const alreadyCaptured = computed(() => {
+  if (!isError.value) return false;
+  const status = axios.isAxiosError(error.value)
+    ? error.value.response?.status
+    : undefined;
+  const message = getApiErrorMessage(error.value, '').toLowerCase();
+  return (
+    status === 422 ||
+    message.includes('already') ||
+    message.includes('captured')
+  );
+});
+
+const errorMessage = computed(() => {
+  if (!token.value) return 'No se recibió el token de pago de PayPal.';
+  if (!isError.value) return '';
+  return getApiErrorMessage(error.value, '');
+});
+
+onMounted(() => {
+  if (token.value) {
+    capture(token.value);
   }
 });
 

@@ -6,7 +6,7 @@ Seguir este orden al crear una vista tipo listado (referencias: `UsersView`, `Pr
 
 - [ ] Tipos/DTOs en `frontend/src/types/index.ts` (entidades, payloads, `PaginatedResponse<T>`).
 - [ ] Cliente en `frontend/src/api/<dominio>.ts` usando el cliente axios común (`baseURL /api`, token `localStorage`).
-- [ ] Store Pinia en `frontend/src/stores/<dominio>.ts` con `items`, `meta`, `loading`, `error` y acciones `fetchAll(page, limit)`, `create`, `update`, `remove`. Errores mapeados a `error` desde `err.response?.data?.message`.
+- [ ] Hooks de TanStack Query Vue en `frontend/src/queries/<dominio>.ts`: claves, `useXQuery(page, limit)` con `keepPreviousData`, mutations con `invalidateQueries` y errores legibles con `getApiErrorMessage`. Pinia solo si hay estado de cliente (UI/filtros persistentes/carrito).
 - [ ] Schema zod/vee-validate en `frontend/src/validations/schemas.ts` (`xSchema` y `updateXSchema`).
 
 ## 2. Ruta y navegación
@@ -24,11 +24,11 @@ Seguir este orden al crear una vista tipo listado (referencias: `UsersView`, `Pr
 ## 4. Vista
 
 - [ ] `PageHeader` con refrescar + botón primario "Nuevo ...".
-- [ ] `error-banner` si `store.error`.
-- [ ] `BaseModal` para crear/editar usando `useModal<T>()`.
-- [ ] Bloque `.loading` solo en la carga inicial (`loading && !items.length`).
+- [ ] `error-banner` si la query está en error (`isError`) con `getApiErrorMessage`.
+- [ ] `BaseModal` para crear/editar usando `useModal<T>()` y `:loading` de la mutation correspondiente (`isPending`).
+- [ ] Bloque `.loading` solo en la carga inicial (`isPending && !items.length`).
 - [ ] `BaseTable` con `columns` (`key`, `label`, `width`, `align`) y slot `#empty`.
-- [ ] `BasePagination` conectada a `meta.page` / `meta.totalPages` con handlers prev/next/page (o `usePagination` como en `OrdersView`).
+- [ ] `BasePagination` conectada a `meta.page` / `meta.totalPages` de la query con handlers prev/next/page (o `usePagination` como en `OrdersView`).
 - [ ] Estilos de `.page` con `padding: 1rem` en ≤640px y header actions adaptadas.
 
 ## 5. Verificación

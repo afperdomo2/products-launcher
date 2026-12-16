@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@tabler/icons-vue": "^3.40.0",
+    "@tanstack/vue-query": "^5.108.7",
     "@vee-validate/zod": "^4.15.1",
     "axios": "^1.7.3",
     "pinia": "^2.2.2",

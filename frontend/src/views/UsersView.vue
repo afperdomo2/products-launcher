@@ -1,12 +1,9 @@
 <template>
   <div class="page">
-    <PageHeader
-      title="Usuarios"
-      subtitle="Administra los usuarios del sistema"
-    >
+    <PageHeader title="Usuarios" subtitle="Administra los usuarios del sistema">
       <template #actions>
         <div class="page-header__actions">
-          <BaseButton variant="secondary" @click="loadUsers">
+          <BaseButton variant="secondary" @click="refetch()">
             <template #icon>
               <IconRefresh />
             </template>
@@ -21,8 +18,8 @@
       </template>
     </PageHeader>
 
-    <div v-if="usersStore.error" class="error-banner">
-      {{ usersStore.error }}
+    <div v-if="isError" class="error-banner">
+      {{ errorMessage }}
     </div>
 
     <BaseModal
@@ -31,7 +28,7 @@
       size="md"
     >
       <UserForm
-        :loading="usersStore.loading"
+        :loading="isCreating"
         @submit="handleCreate"
         @cancel="createModal.close()"
       />
@@ -44,23 +41,20 @@
     >
       <UserForm
         :user="editModal.data.value"
-        :loading="usersStore.loading"
+        :loading="isUpdating"
         @submit="handleUpdate"
         @cancel="editModal.close()"
       />
     </BaseModal>
 
-    <div
-      v-if="usersStore.loading && !usersStore.users.length"
-      class="loading"
-    >
+    <div v-if="isPending && !users.length" class="loading">
       Cargando usuarios...
     </div>
 
     <BaseTable
       v-else
       :columns="columns"
-      :items="usersStore.users as Record<string, unknown>[]"
+      :items="users as unknown as Record<string, unknown>[]"
     >
       <template #default="{ items }">
         <UserTableRow
@@ -75,9 +69,9 @@
     </BaseTable>
 
     <BasePagination
-      v-if="usersStore.meta"
-      :current-page="usersStore.meta.page"
-      :last-page="usersStore.meta.totalPages"
+      v-if="meta"
+      :current-page="meta.page"
+      :last-page="meta.totalPages"
       @prev="handlePrevPage"
       @next="handleNextPage"
       @page="handleChangePage"
@@ -86,9 +80,16 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted } from 'vue';
-import { useUsersAdminStore } from '@/stores/usersAdmin';
-import { useAuthStore } from '@/stores/auth';
+import { computed, ref } from 'vue';
+import { useQueryClient } from '@tanstack/vue-query';
+import {
+  useCreateUserMutation,
+  useDeleteUserMutation,
+  useUpdateUserMutation,
+  useUsersQuery,
+} from '@/queries/users';
+import { authKeys, useMeQuery } from '@/queries/auth';
+import { getApiErrorMessage } from '@/api/errors';
 import { useModal } from '@/composables/useModal';
 import { useToast } from '@/composables/useToast';
 import type { User, UserFormPayload } from '@/types';
@@ -101,9 +102,23 @@ import UserTableRow from '@/components/users/UserTableRow.vue';
 import UserForm from '@/components/users/UserForm.vue';
 import { IconPlus, IconRefresh } from '@tabler/icons-vue';
 
-const usersStore = useUsersAdminStore();
-const authStore = useAuthStore();
+const page = ref(1);
 const toast = useToast();
+const queryClient = useQueryClient();
+
+const { data, isPending, isError, error, refetch } = useUsersQuery(page, 10);
+const { data: currentUser } = useMeQuery();
+const users = computed(() => data.value?.data ?? []);
+const meta = computed(() => data.value?.meta ?? null);
+const errorMessage = computed(() =>
+  isError.value
+    ? getApiErrorMessage(error.value, 'No se pudieron cargar los usuarios')
+    : null,
+);
+
+const { mutate: createUser, isPending: isCreating } = useCreateUserMutation();
+const { mutate: updateUser, isPending: isUpdating } = useUpdateUserMutation();
+const { mutate: deleteUser } = useDeleteUserMutation();
 
 const createModal = useModal<User>();
 const editModal = useModal<User>();
@@ -120,67 +135,60 @@ const columns: {
   { key: 'actions', label: 'Acciones', width: '230px', align: 'center' },
 ];
 
-onMounted(() => {
-  loadUsers();
-});
-
-function loadUsers() {
-  const page = usersStore.meta?.page || 1;
-  const limit = 10;
-  usersStore.fetchAll(page, limit);
-}
-
-function handleChangePage(page: number) {
-  usersStore.fetchAll(page, 10);
+function handleChangePage(newPage: number) {
+  page.value = newPage;
 }
 
 function handlePrevPage() {
-  const currentPage = usersStore.meta?.page || 1;
-  if (currentPage > 1) {
-    usersStore.fetchAll(currentPage - 1, 10);
+  if (page.value > 1) {
+    page.value -= 1;
   }
 }
 
 function handleNextPage() {
-  const currentPage = usersStore.meta?.page || 1;
-  if (usersStore.meta && currentPage < usersStore.meta.totalPages) {
-    usersStore.fetchAll(currentPage + 1, 10);
+  if (meta.value && page.value < meta.value.totalPages) {
+    page.value += 1;
   }
 }
 
-async function handleCreate(data: UserFormPayload) {
+function handleCreate(data: UserFormPayload) {
   if (!data.password) return;
-  try {
-    await usersStore.create({
+  createUser(
+    {
       name: data.name,
       email: data.email,
       password: data.password,
-    });
-    createModal.close();
-    toast.success('Usuario creado exitosamente');
-    loadUsers();
-  } catch (error) {
-    // Error ya manejado por el interceptor de axios
-  }
+    },
+    {
+      onSuccess: () => {
+        createModal.close();
+        toast.success('Usuario creado exitosamente');
+      },
+    },
+  );
 }
 
-async function handleUpdate(data: UserFormPayload) {
+function handleUpdate(data: UserFormPayload) {
   const editingUser = editModal.data.value;
   if (!editingUser) return;
-  try {
-    await usersStore.update(editingUser.id, {
-      name: data.name,
-      email: data.email,
-    });
-    editModal.close();
-    toast.success('Usuario actualizado exitosamente');
-    if (authStore.user?.id === editingUser.id) {
-      await authStore.fetchMe();
-    }
-    loadUsers();
-  } catch (error) {
-    // Error ya manejado por el interceptor de axios
-  }
+  updateUser(
+    {
+      id: editingUser.id,
+      data: {
+        name: data.name,
+        email: data.email,
+      },
+    },
+    {
+      onSuccess: () => {
+        editModal.close();
+        toast.success('Usuario actualizado exitosamente');
+        if (currentUser.value?.id === editingUser.id) {
+          queryClient.invalidateQueries({ queryKey: authKeys.me });
+        }
+      },
+    },
+  );
 }
 
 function handleDelete(user: User) {
@@ -189,9 +197,10 @@ function handleDelete(user: User) {
       `¿Estás seguro de eliminar a "${user.name}"? Esta acción no se puede deshacer.`,
     )
   ) {
-    usersStore.remove(user.id).then(() => {
-      toast.success('Usuario eliminado exitosamente');
-      loadUsers();
+    deleteUser(user.id, {
+      onSuccess: () => {
+        toast.success('Usuario eliminado exitosamente');
+      },
     });
   }
 }

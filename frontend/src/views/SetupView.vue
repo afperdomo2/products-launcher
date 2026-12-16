@@ -42,34 +42,46 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { authApi } from '@/api/auth';
-import { markSystemUserCreated } from '@/router';
+import { useSetupMutation } from '@/queries/auth';
+import { getApiErrorMessage } from '@/api/errors';
 
 const name = ref('');
 const email = ref('');
 const password = ref('');
 const confirmPassword = ref('');
-const loading = ref(false);
-const error = ref<string | null>(null);
+const validationError = ref<string | null>(null);
 const router = useRouter();
 
+const {
+  mutateAsync: setup,
+  isPending: loading,
+  error: mutationError,
+} = useSetupMutation();
+const error = computed(
+  () =>
+    validationError.value ??
+    (mutationError.value
+      ? getApiErrorMessage(mutationError.value, 'No se pudo crear el usuario')
+      : null),
+);
+
 async function handleSubmit() {
-  error.value = null;
+  validationError.value = null;
   if (password.value !== confirmPassword.value) {
-    error.value = 'Las contraseñas no coinciden';
+    validationError.value = 'Las contraseñas no coinciden';
     return;
   }
-  loading.value = true;
   try {
-    await authApi.setup(name.value, email.value, password.value);
-    markSystemUserCreated();
+    await setup({
+      name: name.value,
+      email: email.value,
+      password: password.value,
+    });
     router.push('/login');
-  } catch (e: any) {
-    error.value = e.response?.data?.message ?? 'No se pudo crear el usuario';
-  } finally {
-    loading.value = false;
+  } catch {
+    // error derived from mutation
   }
 }
 </script>

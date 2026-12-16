@@ -5,19 +5,17 @@
       subtitle="Consulta y actualiza tus datos personales"
     />
 
-    <div v-if="authStore.error" class="error-banner">
-      {{ authStore.error }}
+    <div v-if="errorMessage" class="error-banner">
+      {{ errorMessage }}
     </div>
 
-    <div v-if="loadingProfile && !authStore.user" class="loading">
-      Cargando perfil...
-    </div>
+    <div v-if="isPending && !user" class="loading">Cargando perfil...</div>
 
-    <div v-else-if="authStore.user" class="profile-grid">
+    <div v-else-if="user" class="profile-grid">
       <section class="profile-card">
         <h2 class="profile-card__title">Datos personales</h2>
         <ProfileDataForm
-          :user="authStore.user"
+          :user="user"
           :loading="savingProfile"
           @submit="handleUpdateProfile"
         />
@@ -25,16 +23,14 @@
           <div class="profile-meta__row">
             <dt>Rol</dt>
             <dd>
-              <BaseBadge
-                :variant="authStore.user.isSystemUser ? 'info' : 'default'"
-              >
-                {{ authStore.user.isSystemUser ? 'Administrador' : 'Usuario' }}
+              <BaseBadge :variant="user.isSystemUser ? 'info' : 'default'">
+                {{ user.isSystemUser ? 'Administrador' : 'Usuario' }}
               </BaseBadge>
             </dd>
           </div>
           <div class="profile-meta__row">
             <dt>Miembro desde</dt>
-            <dd>{{ formatDate(authStore.user.createdAt) }}</dd>
+            <dd>{{ formatDate(user.createdAt) }}</dd>
           </div>
         </dl>
       </section>
@@ -54,8 +50,13 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
-import { useAuthStore } from '@/stores/auth';
+import { computed, ref } from 'vue';
+import {
+  useChangePasswordMutation,
+  useMeQuery,
+  useUpdateProfileMutation,
+} from '@/queries/auth';
+import { getApiErrorMessage } from '@/api/errors';
 import { useToast } from '@/composables/useToast';
 import type { ProfileFormData } from '@/validations/schemas';
 import type { ChangePasswordDto } from '@/types';
@@ -64,52 +65,50 @@ import BaseBadge from '@/components/ui/BaseBadge.vue';
 import ProfileDataForm from '@/components/profile/ProfileDataForm.vue';
 import ChangePasswordForm from '@/components/profile/ChangePasswordForm.vue';
 
-const authStore = useAuthStore();
 const toast = useToast();
-
-const loadingProfile = ref(false);
-const savingProfile = ref(false);
-const savingPassword = ref(false);
 const passwordForm = ref<InstanceType<typeof ChangePasswordForm> | null>(null);
 
-onMounted(async () => {
-  if (!authStore.user) {
-    loadingProfile.value = true;
-    try {
-      await authStore.fetchMe();
-    } catch {
-      // Error expuesto en authStore.error
-    } finally {
-      loadingProfile.value = false;
-    }
+const { data: user, isPending, isError, error } = useMeQuery();
+const {
+  mutateAsync: updateProfile,
+  isPending: savingProfile,
+  error: updateError,
+} = useUpdateProfileMutation();
+const { mutateAsync: changePassword, isPending: savingPassword } =
+  useChangePasswordMutation();
+
+const errorMessage = computed(() => {
+  if (isError.value) {
+    return getApiErrorMessage(error.value, 'Error al cargar el perfil');
   }
+  if (updateError.value) {
+    return getApiErrorMessage(
+      updateError.value,
+      'Error al actualizar el perfil',
+    );
+  }
+  return null;
 });
 
 async function handleUpdateProfile(data: ProfileFormData) {
-  savingProfile.value = true;
   try {
-    await authStore.updateProfile({
+    await updateProfile({
       name: data.name,
       email: data.email,
     });
     toast.success('Perfil actualizado correctamente');
   } catch {
-    // Error manejado por el store y el interceptor
-  } finally {
-    savingProfile.value = false;
+    // error derived from mutation
   }
 }
 
 async function handleChangePassword(data: ChangePasswordDto) {
-  savingPassword.value = true;
   try {
-    await authStore.changePassword(data);
+    await changePassword(data);
     passwordForm.value?.reset();
     toast.success('Contraseña actualizada correctamente');
   } catch {
     // Error ya mostrado por el interceptor de axios
-  } finally {
-    savingPassword.value = false;
   }
 }
 

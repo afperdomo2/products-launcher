@@ -57,8 +57,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue';
-import type { Order, PaymentItem } from '@/types';
+import { computed, ref, watch } from 'vue';
+import type { Order } from '@/types';
 import {
   IconPackage,
   IconCoins,
@@ -68,8 +68,8 @@ import {
 } from '@tabler/icons-vue';
 import BaseModal from '@/components/ui/BaseModal.vue';
 import BaseButton from '@/components/ui/BaseButton.vue';
-import { ordersApi } from '@/api/orders';
-import { paymentsApi } from '@/api/payments';
+import { usePayOrderMutation } from '@/queries/payments';
+import { getApiErrorMessage } from '@/api/errors';
 
 const props = defineProps<{
   modelValue: boolean;
@@ -80,18 +80,31 @@ const emit = defineEmits<{
   'update:modelValue': [value: boolean];
 }>();
 
-const loading = ref(false);
+const {
+  mutate: payOrder,
+  isPending: loading,
+  isError,
+  error,
+  reset,
+} = usePayOrderMutation();
 const redirecting = ref(false);
-const paymentError = ref<string | null>(null);
+
+const paymentError = computed(() =>
+  isError.value
+    ? getApiErrorMessage(
+        error.value,
+        'Error al procesar el pago. Intenta de nuevo.',
+      )
+    : null,
+);
 
 // Reset state whenever the modal opens/closes
 watch(
   () => props.modelValue,
   (open) => {
     if (!open) {
-      loading.value = false;
       redirecting.value = false;
-      paymentError.value = null;
+      reset();
     }
   },
 );
@@ -101,54 +114,15 @@ function handleClose() {
   emit('update:modelValue', false);
 }
 
-async function handlePayWithPayPal() {
+function handlePayWithPayPal() {
   if (!props.order) return;
 
-  loading.value = true;
-  paymentError.value = null;
-
-  try {
-    // 1. Fetch full order to get OrderItem details (name, price, quantity)
-    const fullOrder = await ordersApi.get(props.order.id);
-
-    const items: PaymentItem[] =
-      fullOrder.OrderItem?.map((item) => ({
-        name: item.product ?? `Producto #${item.productId}`,
-        price: item.price,
-        quantity: item.quantity,
-      })) ?? [];
-
-    if (items.length === 0) {
-      paymentError.value =
-        'No se encontraron artículos en el pedido. Intenta de nuevo.';
-      return;
-    }
-
-    // 2. Create PayPal order via payments-ms
-    const { url } = await paymentsApi.createOrder({
-      orderId: fullOrder.id,
-      currency: 'USD',
-      items,
-    });
-
-    // 3. Redirect to PayPal
-    loading.value = false;
-    redirecting.value = true;
-    window.location.href = url;
-  } catch (error) {
-    const axiosError = error as any;
-    const msg = axiosError?.response?.data?.message;
-    paymentError.value =
-      typeof msg === 'string'
-        ? msg
-        : Array.isArray(msg)
-          ? msg.join(', ')
-          : 'Error al procesar el pago. Intenta de nuevo.';
-  } finally {
-    if (!redirecting.value) {
-      loading.value = false;
-    }
-  }
+  payOrder(props.order, {
+    onSuccess: (url) => {
+      redirecting.value = true;
+      window.location.href = url;
+    },
+  });
 }
 </script>
 

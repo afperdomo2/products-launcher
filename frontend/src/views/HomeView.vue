@@ -10,20 +10,19 @@
     <section class="home__products">
       <div class="home__products-header">
         <h2 class="home__section-title">Productos Disponibles</h2>
-        <span class="home__products-count">
-          {{ productsStore.meta?.totalRows || 0 }} productos
-        </span>
+        <span class="home__products-count"> {{ totalRows }} productos </span>
       </div>
 
-      <div
-        v-if="productsStore.loading && !productsStore.products.length"
-        class="home__loading"
-      >
+      <div v-if="isError" class="error-banner">
+        {{ errorMessage }}
+      </div>
+
+      <div v-if="isPending && !products.length" class="home__loading">
         <div class="home__loading-spinner"></div>
         <p>Cargando productos...</p>
       </div>
 
-      <div v-else-if="!productsStore.products.length" class="home__empty">
+      <div v-else-if="!products.length && !isError" class="home__empty">
         <svg
           width="64"
           height="64"
@@ -38,9 +37,9 @@
         <p>No hay productos disponibles</p>
       </div>
 
-      <div v-else class="home__grid">
+      <div v-else-if="products.length" class="home__grid">
         <ProductCard
-          v-for="product in productsStore.products"
+          v-for="product in products"
           :key="product.id"
           :product="product"
           show-availability
@@ -49,23 +48,20 @@
         />
       </div>
 
-      <div v-if="hasMore" class="home__load-more">
+      <div v-if="hasNextPage" class="home__load-more">
         <BaseButton
           variant="secondary"
-          :disabled="productsStore.loading"
+          :disabled="isFetchingNextPage"
           @click="loadMore"
         >
           <template #icon>
-            <IconRefresh :class="{ spin: productsStore.loading }" />
+            <IconRefresh :class="{ spin: isFetchingNextPage }" />
           </template>
-          {{ productsStore.loading ? 'Cargando...' : 'Ver más productos' }}
+          {{ isFetchingNextPage ? 'Cargando...' : 'Ver más productos' }}
         </BaseButton>
       </div>
 
-      <div
-        v-if="!hasMore && productsStore.products.length > 0"
-        class="home__end"
-      >
+      <div v-if="!hasNextPage && products.length > 0" class="home__end">
         <p>Has llegado al final de los productos</p>
       </div>
     </section>
@@ -73,8 +69,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted } from 'vue';
-import { useProductsStore } from '@/stores/products';
+import { computed } from 'vue';
+import { useCatalogProductsQuery } from '@/queries/products';
+import { getApiErrorMessage } from '@/api/errors';
 import ProductCard from '@/components/products/ProductCard.vue';
 import BaseButton from '@/components/ui/BaseButton.vue';
 import { IconRefresh } from '@tabler/icons-vue';
@@ -85,25 +82,31 @@ defineEmits<{
   'buy-now': [product: Product];
 }>();
 
-const productsStore = useProductsStore();
-
-const hasMore = computed(() => {
-  if (!productsStore.meta) return false;
-  return productsStore.meta.page < productsStore.meta.totalPages;
-});
-
 const LIMIT = 12;
 
-onMounted(() => {
-  if (!productsStore.products.length) {
-    productsStore.fetchAll(1, LIMIT);
-  }
-});
+const {
+  data,
+  isPending,
+  isError,
+  error,
+  isFetchingNextPage,
+  hasNextPage,
+  fetchNextPage,
+} = useCatalogProductsQuery(LIMIT);
+
+const products = computed(
+  () => data.value?.pages.flatMap((page) => page.data) ?? [],
+);
+const totalRows = computed(() => data.value?.pages[0]?.meta.totalRows ?? 0);
+const errorMessage = computed(() =>
+  isError.value
+    ? getApiErrorMessage(error.value, 'No se pudieron cargar los productos')
+    : null,
+);
 
 function loadMore() {
-  if (!hasMore.value || productsStore.loading) return;
-  const nextPage = (productsStore.meta?.page || 1) + 1;
-  productsStore.loadMore(nextPage, LIMIT);
+  if (!hasNextPage.value || isFetchingNextPage.value) return;
+  fetchNextPage();
 }
 </script>
 
@@ -161,6 +164,16 @@ function loadMore() {
 .home__products-count {
   font-size: 0.9375rem;
   color: #64748b;
+}
+
+.error-banner {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #dc2626;
+  padding: 0.75rem 1rem;
+  border-radius: 8px;
+  margin-bottom: 1rem;
+  font-size: 0.875rem;
 }
 
 .home__grid {

@@ -6,8 +6,8 @@
         <p>Ingresa tus credenciales para acceder</p>
       </div>
 
-      <div v-if="authStore.error" class="auth-card__error">
-        {{ authStore.error }}
+      <div v-if="errorMessage" class="auth-card__error">
+        {{ errorMessage }}
       </div>
 
       <form class="auth-card__form" @submit.prevent="handleSubmit">
@@ -28,10 +28,10 @@
         <BaseButton
           type="submit"
           variant="primary"
-          :disabled="authStore.loading"
+          :disabled="isPending"
           class="auth-card__submit"
         >
-          {{ authStore.loading ? 'Ingresando...' : 'Iniciar Sesión' }}
+          {{ isPending ? 'Ingresando...' : 'Iniciar Sesión' }}
         </BaseButton>
       </form>
 
@@ -44,23 +44,28 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { useAuthStore } from '@/stores/auth';
+import { useLoginMutation } from '@/queries/auth';
+import { getApiErrorMessage } from '@/api/errors';
 import BaseInput from '@/components/ui/BaseInput.vue';
 import BaseButton from '@/components/ui/BaseButton.vue';
 
 const email = ref('');
 const password = ref('');
-const authStore = useAuthStore();
 const router = useRouter();
+
+const { mutateAsync: login, isPending, error } = useLoginMutation();
+const errorMessage = computed(() =>
+  error.value ? getApiErrorMessage(error.value, 'Login failed') : null,
+);
 
 async function handleSubmit() {
   try {
-    await authStore.login(email.value, password.value);
+    await login({ email: email.value, password: password.value });
     router.push('/');
   } catch {
-    // error handled in store
+    // error derived from mutation
   }
 }
 </script>

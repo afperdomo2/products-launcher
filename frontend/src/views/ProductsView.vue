@@ -6,7 +6,7 @@
     >
       <template #actions>
         <div class="page-header__actions">
-          <BaseButton variant="secondary" @click="loadProducts">
+          <BaseButton variant="secondary" @click="refetch()">
             <template #icon>
               <IconRefresh />
             </template>
@@ -21,8 +21,8 @@
       </template>
     </PageHeader>
 
-    <div v-if="productsStore.error" class="error-banner">
-      {{ productsStore.error }}
+    <div v-if="isError" class="error-banner">
+      {{ errorMessage }}
     </div>
 
     <BaseModal
@@ -31,7 +31,7 @@
       size="md"
     >
       <ProductForm
-        :loading="productsStore.loading"
+        :loading="isCreating"
         @submit="handleCreate"
         @cancel="createModal.close()"
       />
@@ -44,23 +44,20 @@
     >
       <ProductForm
         :product="editModal.data.value"
-        :loading="productsStore.loading"
+        :loading="isUpdating"
         @submit="handleUpdate"
         @cancel="editModal.close()"
       />
     </BaseModal>
 
-    <div
-      v-if="productsStore.loading && !productsStore.products.length"
-      class="loading"
-    >
+    <div v-if="isPending && !products.length" class="loading">
       Cargando productos...
     </div>
 
     <BaseTable
       v-else
       :columns="columns"
-      :items="productsStore.products as Record<string, unknown>[]"
+      :items="products as unknown as Record<string, unknown>[]"
     >
       <template #default="{ items }">
         <ProductTableRow
@@ -75,9 +72,9 @@
     </BaseTable>
 
     <BasePagination
-      v-if="productsStore.meta"
-      :current-page="productsStore.meta.page"
-      :last-page="productsStore.meta.totalPages"
+      v-if="meta"
+      :current-page="meta.page"
+      :last-page="meta.totalPages"
       @prev="handlePrevPage"
       @next="handleNextPage"
       @page="handleChangePage"
@@ -86,8 +83,14 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted } from 'vue';
-import { useProductsAdminStore } from '@/stores/productsAdmin';
+import { computed, ref } from 'vue';
+import {
+  useAdminProductsQuery,
+  useCreateProductMutation,
+  useDeleteProductMutation,
+  useUpdateProductMutation,
+} from '@/queries/products';
+import { getApiErrorMessage } from '@/api/errors';
 import { useModal } from '@/composables/useModal';
 import { useToast } from '@/composables/useToast';
 import type { Product } from '@/types';
@@ -101,8 +104,27 @@ import ProductTableRow from '@/components/products/ProductTableRow.vue';
 import ProductForm from '@/components/products/ProductForm.vue';
 import { IconPlus, IconRefresh } from '@tabler/icons-vue';
 
-const productsStore = useProductsAdminStore();
+const page = ref(1);
 const toast = useToast();
+
+const { data, isPending, isError, error, refetch } = useAdminProductsQuery(
+  page,
+  10,
+);
+const products = computed(() => data.value?.data ?? []);
+const meta = computed(() => data.value?.meta ?? null);
+const errorMessage = computed(() =>
+  isError.value
+    ? getApiErrorMessage(error.value, 'No se pudieron cargar los productos')
+    : null,
+);
+
+const { mutate: createProduct, isPending: isCreating } =
+  useCreateProductMutation();
+const { mutate: updateProduct, isPending: isUpdating } =
+  useUpdateProductMutation();
+const { mutate: toggleProduct } = useUpdateProductMutation();
+const { mutate: deleteProduct } = useDeleteProductMutation();
 
 const createModal = useModal<Product>();
 const editModal = useModal<Product>();
@@ -121,60 +143,46 @@ const columns: {
   { key: 'actions', label: 'Acciones', width: '230px', align: 'center' },
 ];
 
-onMounted(() => {
-  loadProducts();
-});
-
-function loadProducts() {
-  const page = productsStore.meta?.page || 1;
-  const limit = 10;
-  productsStore.fetchAll(page, limit);
-}
-
-function handleChangePage(page: number) {
-  console.log('Navegando a página:', page);
-  productsStore.fetchAll(page, 10);
+function handleChangePage(newPage: number) {
+  page.value = newPage;
 }
 
 function handlePrevPage() {
-  const currentPage = productsStore.meta?.page || 1;
-  if (currentPage > 1) {
-    productsStore.fetchAll(currentPage - 1, 10);
+  if (page.value > 1) {
+    page.value -= 1;
   }
 }
 
 function handleNextPage() {
-  const currentPage = productsStore.meta?.page || 1;
-  if (productsStore.meta && currentPage < productsStore.meta.totalPages) {
-    productsStore.fetchAll(currentPage + 1, 10);
+  if (meta.value && page.value < meta.value.totalPages) {
+    page.value += 1;
   }
 }
 
-async function handleCreate(data: ProductFormData) {
-  try {
-    await productsStore.create(data);
-    createModal.close();
-    toast.success('Producto creado exitosamente');
-    loadProducts();
-  } catch (error) {
-    // Error ya manejado por el interceptor de axios
-  }
+function handleCreate(data: ProductFormData) {
+  createProduct(data, {
+    onSuccess: () => {
+      createModal.close();
+      toast.success('Producto creado exitosamente');
+    },
+  });
 }
 
-async function handleUpdate(data: ProductFormData) {
+function handleUpdate(data: ProductFormData) {
   if (!editModal.data.value) return;
-  try {
-    await productsStore.update(editModal.data.value.id, data);
-    editModal.close();
-    toast.success('Producto actualizado exitosamente');
-    loadProducts();
-  } catch (error) {
-    // Error ya manejado por el interceptor de axios
-  }
+  updateProduct(
+    { id: editModal.data.value.id, data },
+    {
+      onSuccess: () => {
+        editModal.close();
+        toast.success('Producto actualizado exitosamente');
+      },
+    },
+  );
 }
 
 function handleToggleAvailable(product: Product, available: boolean) {
-  productsStore.update(product.id, { available });
+  toggleProduct({ id: product.id, data: { available } });
 }
 
 function handleDelete(product: Product) {
@@ -183,9 +191,10 @@ function handleDelete(product: Product) {
       `¿Estás seguro de eliminar "${product.name}"? Esta acción no se puede deshacer.`,
     )
   ) {
-    productsStore.remove(product.id).then(() => {
-      toast.success('Producto eliminado exitosamente');
-      loadProducts();
+    deleteProduct(product.id, {
+      onSuccess: () => {
+        toast.success('Producto eliminado exitosamente');
+      },
     });
   }
 }

@@ -2,8 +2,8 @@
   <div class="auth-page">
     <div class="auth-card">
       <h1>Crear cuenta</h1>
-      <p v-if="error || authStore.error" class="error">
-        {{ error || authStore.error }}
+      <p v-if="validationError || apiError" class="error">
+        {{ validationError || apiError }}
       </p>
       <form @submit.prevent="handleSubmit">
         <label>
@@ -16,7 +16,12 @@
         </label>
         <label>
           Contraseña
-          <input v-model="password" type="password" required autocomplete="new-password" />
+          <input
+            v-model="password"
+            type="password"
+            required
+            autocomplete="new-password"
+          />
         </label>
         <label>
           Confirmar contraseña
@@ -27,39 +32,51 @@
             autocomplete="new-password"
           />
         </label>
-        <button type="submit" :disabled="authStore.loading">
-          {{ authStore.loading ? 'Registrando...' : 'Registrarse' }}
+        <button type="submit" :disabled="isPending">
+          {{ isPending ? 'Registrando...' : 'Registrarse' }}
         </button>
       </form>
-      <p>¿Ya tienes una cuenta? <router-link to="/login">Iniciar sesión</router-link></p>
+      <p>
+        ¿Ya tienes una cuenta?
+        <router-link to="/login">Iniciar sesión</router-link>
+      </p>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { useAuthStore } from '@/stores/auth';
+import { useRegisterMutation } from '@/queries/auth';
+import { getApiErrorMessage } from '@/api/errors';
 
 const name = ref('');
 const email = ref('');
 const password = ref('');
 const confirmPassword = ref('');
-const error = ref<string | null>(null);
-const authStore = useAuthStore();
+const validationError = ref<string | null>(null);
 const router = useRouter();
 
+const { mutateAsync: register, isPending, error } = useRegisterMutation();
+const apiError = computed(() =>
+  error.value ? getApiErrorMessage(error.value, 'Error al registrarse') : null,
+);
+
 async function handleSubmit() {
-  error.value = null;
+  validationError.value = null;
   if (password.value !== confirmPassword.value) {
-    error.value = 'Las contraseñas no coinciden';
+    validationError.value = 'Las contraseñas no coinciden';
     return;
   }
   try {
-    await authStore.register(name.value, email.value, password.value);
+    await register({
+      name: name.value,
+      email: email.value,
+      password: password.value,
+    });
     router.push('/products');
   } catch {
-    // error handled in store
+    // error derived from mutation
   }
 }
 </script>
