@@ -36,6 +36,16 @@
       </router-link>
     </nav>
     <div class="app-navbar__user">
+      <button
+        v-if="canInstall"
+        type="button"
+        class="install-button"
+        aria-label="Instalar aplicación"
+        @click="handleInstallClick"
+      >
+        <IconDownload :size="18" :stroke-width="1.75" />
+        <span class="install-button__label">Instalar app</span>
+      </button>
       <button class="cart-button" @click="cartStore.toggleCart">
         <svg
           width="22"
@@ -73,11 +83,27 @@
       </button>
     </div>
   </header>
+
+  <!-- iOS no emite beforeinstallprompt: mostramos los pasos manuales -->
+  <BaseModal v-model="showIosInstallHelp" title="Instalar Mi Tienda" size="sm">
+    <p class="install-help__text">
+      Para instalar la aplicación en tu iPhone o iPad:
+    </p>
+    <ol class="install-help__steps">
+      <li>Toca el botón <strong>Compartir</strong> en la barra de Safari.</li>
+      <li>Elige <strong>Añadir a pantalla de inicio</strong>.</li>
+      <li>Toca <strong>Añadir</strong> para confirmar.</li>
+    </ol>
+  </BaseModal>
 </template>
 
 <script setup lang="ts">
+import { ref } from 'vue';
 import { useRoute } from 'vue-router';
+import { IconDownload } from '@tabler/icons-vue';
 import { useCartStore } from '@/stores/cart';
+import { useInstallPrompt } from '@/composables/useInstallPrompt';
+import BaseModal from '@/components/ui/BaseModal.vue';
 import type { User } from '@/types';
 
 defineProps<{
@@ -90,6 +116,17 @@ defineEmits<{
 
 const route = useRoute();
 const cartStore = useCartStore();
+const { canInstall, isIos, promptInstall } = useInstallPrompt();
+
+const showIosInstallHelp = ref(false);
+
+async function handleInstallClick() {
+  if (isIos.value) {
+    showIosInstallHelp.value = true;
+    return;
+  }
+  await promptInstall();
+}
 
 function isActive(path: string): boolean {
   if (path === '/') {
@@ -164,6 +201,26 @@ function isActive(path: string): boolean {
   gap: 1rem;
 }
 
+.install-button {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.5rem 0.75rem;
+  background: rgba(52, 211, 153, 0.15);
+  border: none;
+  border-radius: 6px;
+  color: #6ee7b7;
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.install-button:hover {
+  background: rgba(52, 211, 153, 0.25);
+  color: #a7f3d0;
+}
+
 .cart-button {
   position: relative;
   display: flex;
@@ -224,5 +281,33 @@ function isActive(path: string): boolean {
 .app-navbar__logout:hover {
   background: rgba(239, 68, 68, 0.25);
   color: #fecaca;
+}
+
+.install-help__text {
+  margin: 0;
+  color: #475569;
+  font-size: 0.9375rem;
+}
+
+.install-help__steps {
+  margin: 0.75rem 0 0;
+  padding-left: 1.25rem;
+  color: #475569;
+  font-size: 0.9375rem;
+  line-height: 1.7;
+}
+
+.install-help__steps li + li {
+  margin-top: 0.375rem;
+}
+
+@media (max-width: 720px) {
+  .install-button__label {
+    display: none;
+  }
+
+  .install-button {
+    padding: 0.5rem;
+  }
 }
 </style>

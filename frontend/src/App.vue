@@ -18,6 +18,7 @@ import { useAuthStore } from '@/stores/auth';
 import { useCartStore } from '@/stores/cart';
 import { useRouter } from 'vue-router';
 import { useToast } from '@/composables/useToast';
+import { useInstallPrompt } from '@/composables/useInstallPrompt';
 import AppNavbar from '@/components/common/AppNavbar.vue';
 import ToastContainer from '@/components/ui/ToastContainer.vue';
 import CartSidebar from '@/components/cart/CartSidebar.vue';
@@ -28,6 +29,10 @@ const authStore = useAuthStore();
 const cartStore = useCartStore();
 const router = useRouter();
 const toast = useToast();
+
+// Registra los listeners de instalación al arrancar la app, antes de que el
+// navbar (que muestra el botón) se monte.
+useInstallPrompt();
 
 const showConfirmModal = ref(false);
 
