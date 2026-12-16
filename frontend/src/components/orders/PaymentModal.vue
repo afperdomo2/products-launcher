@@ -69,7 +69,7 @@ import {
 import BaseModal from '@/components/ui/BaseModal.vue';
 import BaseButton from '@/components/ui/BaseButton.vue';
 import { ordersApi } from '@/api/orders';
-import { paymentsApi, PaymentsError } from '@/api/payments';
+import { paymentsApi } from '@/api/payments';
 
 const props = defineProps<{
   modelValue: boolean;
@@ -136,18 +136,14 @@ async function handlePayWithPayPal() {
     redirecting.value = true;
     window.location.href = url;
   } catch (error) {
-    if (error instanceof PaymentsError) {
-      paymentError.value = error.message;
-    } else {
-      const axiosError = error as any;
-      const msg = axiosError?.response?.data?.message;
-      paymentError.value =
-        typeof msg === 'string'
-          ? msg
-          : Array.isArray(msg)
-            ? msg.join(', ')
-            : 'Error al procesar el pago. Intenta de nuevo.';
-    }
+    const axiosError = error as any;
+    const msg = axiosError?.response?.data?.message;
+    paymentError.value =
+      typeof msg === 'string'
+        ? msg
+        : Array.isArray(msg)
+          ? msg.join(', ')
+          : 'Error al procesar el pago. Intenta de nuevo.';
   } finally {
     if (!redirecting.value) {
       loading.value = false;

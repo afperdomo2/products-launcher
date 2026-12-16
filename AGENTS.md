@@ -1,6 +1,6 @@
 # AGENTS.md — products-launcher
 
-Monorepo **pnpm** con 5 apps NestJS (`apps/`) y una SPA Vue 3 (`frontend/`). Los servicios se comunican por **NATS**; solo `client-gateway` y `payments-ms` exponen HTTP. Las dependencias están en el `package.json` raíz (los `apps/*/package.json` y `libs/*/package.json` no declaran dependencias): corré siempre `pnpm` desde la raíz. Node/pnpm fijados en Dockerfiles: Node `20.14.0`, pnpm `10.30.3`. El lockfile real es `pnpm-lock.yaml` (ignorá `frontend/package-lock.json`). Orquestador de comandos: `Makefile` (`make help`); arquitectura y destino AWS (ECS/ECR/Terraform) en `docs/ARCHITECTURE.md`.
+Monorepo **pnpm** con 5 apps NestJS (`apps/`) y una SPA Vue 3 (`frontend/`). Los servicios se comunican por **NATS**; solo `client-gateway` expone HTTP. Las dependencias están en el `package.json` raíz (los `apps/*/package.json` y `libs/*/package.json` no declaran dependencias): corré siempre `pnpm` desde la raíz. Node/pnpm fijados en Dockerfiles: Node `20.14.0`, pnpm `10.30.3`. El lockfile real es `pnpm-lock.yaml` (ignorá `frontend/package-lock.json`). Orquestador de comandos: `Makefile` (`make help`); arquitectura y destino AWS (ECS/ECR/Terraform) en `docs/ARCHITECTURE.md`.
 
 ## Apps y responsabilidades
 
@@ -10,7 +10,7 @@ Monorepo **pnpm** con 5 apps NestJS (`apps/`) y una SPA Vue 3 (`frontend/`). Los
 | `apps/auth-ms` | Microservicio NATS; usuarios y JWT (`JWT_SECRET`, expiración 2h) | PostgreSQL + Prisma (`@prisma/auth-client`, tabla `users`, `email` único) | — |
 | `apps/products-ms` | Microservicio NATS; CRUD de productos (sin auto-seed) | PostgreSQL + Prisma (`@prisma/products-client`, tabla `Product`) | — |
 | `apps/orders-ms` | Microservicio NATS; órdenes, ítems y `PaidOrder` | PostgreSQL + Prisma (`@prisma/orders-client`) | — |
-| `apps/payments-ms` | App híbrida REST + NATS; PayPal, webhooks, CORS habilitado | — | `:3003` host (`:3000` contenedor), Swagger `/api/docs` |
+| `apps/payments-ms` | Microservicio NATS; crea/captura órdenes PayPal y administra webhooks (el gateway expone `/api/payments` y el webhook de PayPal) | — | — |
 | `libs/common`, `libs/config`, `libs/nats` | Código compartido (`@app/common`, `@app/config`, `@app/nats`) | — | — |
 | `frontend` | Vue 3 + Vite + Pinia + Vue Router | — | `:3010` dev / `:80` Nginx prod |
 
@@ -44,7 +44,7 @@ make frontend-dev     # Vite en :3010
 ```
 
 - `docker-compose.dev.yaml` contiene **solo infraestructura** (NATS `:4222`/`:8222` y un PostgreSQL `:5432` con 3 bases lógicas `orders_db`, `products_db`, `auth_db` y un usuario por base, creadas por `docker/postgres/init/01-databases.sql`); las apps corren nativas en el host. No hay `Dockerfile.dev` ni compose de producción; `apps/<app>/Dockerfile.prod` y `frontend/Dockerfile.prod` son los artefactos para el futuro deploy ECS/ECR (contexto de build = raíz del repo).
-- Los scripts `pnpm start:dev:*` y los targets `make dev*`/`db-*` fijan por defecto `PORT` y `DATABASE_URL` locales: gateway `3000`, payments `3003`, `orders_app`/`orders_db`, `products_app`/`products_db` y `auth_app`/`auth_db` en `localhost:5432` (usuarios `*_app` con password `123456`). Se pueden sobreescribir exportando la variable en la shell (o `ORDERS_DATABASE_URL`/`PRODUCTS_DATABASE_URL`/`AUTH_DATABASE_URL` en make).
+- Los scripts `pnpm start:dev:*` y los targets `make dev*`/`db-*` fijan por defecto `PORT` y `DATABASE_URL` locales: gateway `3000`, payments `3003` (solo validación de config; no escucha HTTP), `orders_app`/`orders_db`, `products_app`/`products_db` y `auth_app`/`auth_db` en `localhost:5432` (usuarios `*_app` con password `123456`). Se pueden sobreescribir exportando la variable en la shell (o `ORDERS_DATABASE_URL`/`PRODUCTS_DATABASE_URL`/`AUTH_DATABASE_URL` en make).
 - `pnpm dev` (vía `scripts/dev.mjs`) corre en paralelo los servicios indicados o todos por defecto, con prefijo por servicio y propagación de señales.
 - `.dockerignore` excluye `.env*`, `node_modules`, `dist`, datos locales y `.terraform` del build context.
 
@@ -55,17 +55,17 @@ make frontend-dev     # Vite en :3010
   - `products-ms`: mensajes con objeto `{ cmd: 'create' | 'findAll' | 'findOne' | 'update' | 'remove' | 'validateProducts' }`.
   - `orders-ms`: strings `'create' | 'findAll' | 'findOne' | 'changeStatus'`; evento `@EventPattern('payment.created')`.
   - `auth-ms`: `'authRegister'`, `'auth.setup'`, `'auth.hasSystemUser'`, `'auth.login.user'`, `'auth.verify.user'` (verify recibe el token como string).
-  - `payments-ms`: mensaje `'create.order'`; emite `'payment.created'` hacia `orders-ms`.
-- Flujo de compra: `POST /api/orders` → gateway → `orders-ms` `'create'` → valida productos (`{cmd:'validateProducts'}`) → crea orden y pide URL a `payments-ms` (`'create.order'`) → pago en PayPal → webhook `PAYMENT.CAPTURE.COMPLETED` → `payments-ms` emite `'payment.created'` → `orders-ms` marca `PAID`/`paid` y crea `PaidOrder`.
+  - `payments-ms`: mensajes `'create.order'` (usado por `orders-ms`), `'payments.createOrder'`, `'payments.captureOrder'`, `'payments.paymentNotification'`, `'payments.createWebhook'`, `'payments.getWebhooks'`, `'payments.deleteWebhook'`; emite `'payment.created'` hacia `orders-ms`.
+- Flujo de compra: `POST /api/orders` → gateway → `orders-ms` `'create'` → valida productos (`{cmd:'validateProducts'}`) → crea orden; el frontend pide la URL de pago con `POST /api/payments/create-order` → gateway → `payments-ms` (`'payments.createOrder'`) → pago en PayPal → webhook `POST /api/payments/payment-notification` en el gateway (`@Public`) → `payments-ms` (`'payments.paymentNotification'`) emite `'payment.created'` → `orders-ms` marca `PAID`/`paid` y crea `PaidOrder`; al volver, el frontend captura con `GET /api/payments/complete-order` (`@Public`) → `'payments.captureOrder'`.
 - Auth: el `JwtAuthGuard` del gateway llama `'auth.verify.user'` y adjunta `user`/`token` a la request. Si no hay system user, el router del frontend fuerza `/setup`; `POST /api/auth/setup` crea el primero.
-- `payments-ms` es híbrida (`connectMicroservice` + `listen`): el frontend llama **directo** a `VITE_PAYMENTS_URL` para `/api/payments/...`, sin pasar por el gateway. El resto va a `/api` (proxy de Vite en dev; proxy de Nginx a `client-gateway:3000` en prod).
-- Webhook de PayPal: `POST /api/payments/payment-notification`, requiere URL pública HTTPS en `BASE_URL` (en local usar ngrok). Redirecciones post-pago: `FRONTEND_RETURN_URL` y `FRONTEND_CANCEL_URL`.
+- `payments-ms` es **solo NATS** (`createMicroservice`, sin HTTP ni CORS): el frontend llama todo por `/api` al gateway (proxy de Vite en dev; proxy de Nginx a `client-gateway:3000` en prod). `create-order` y los endpoints `webhooks` requieren JWT; `complete-order` y `payment-notification` son `@Public()`.
+- Webhook de PayPal: `POST /api/payments/payment-notification` en el gateway, requiere URL pública HTTPS en `BASE_URL` (en local usar ngrok apuntando al gateway `:3000`). Redirecciones post-pago: `FRONTEND_RETURN_URL` y `FRONTEND_CANCEL_URL`.
 
 ## Config y entorno
 
 - Cada app valida sus variables con Joi en `src/config/envs.config.ts` y lanza error al arrancar si faltan. `NATS_SERVERS` es un string separado por comas que se parte en array. `@app/config` valida `PORT` y `NATS_SERVERS` al importarse (lo usa `NatsModule`), así que cualquier servicio necesita ambos.
-- El código lee `DATABASE_URL` (Postgres en auth, orders y products: una base distinta por servicio) y `BASE_URL` en payments. En desarrollo local los scripts/Makefile fijan defaults apuntando a la infra Docker; en AWS ECS las inyectará la task definition/Terraform (env + secrets). `payments-ms` requiere además `PAYPAL_BASE_URL`, `PAYPAL_CLIENT_ID`, `PAYPAL_SECRET`, `FRONTEND_RETURN_URL` y `FRONTEND_CANCEL_URL`.
-- Las variables `VITE_*` son **build-time** (Vite las embebe en el bundle). Si cambia `VITE_PAYMENTS_URL` hay que rebuildar la imagen del frontend. En dev, `frontend/vite.config.ts` proxea `/api` a `VITE_API_TARGET` (default `http://localhost:3000`); en prod, `frontend/nginx.conf` proxea `/api/` a `client-gateway:3000` y hace fallback de SPA.
+- El código lee `DATABASE_URL` (Postgres en auth, orders y products: una base distinta por servicio) y `BASE_URL` en payments (URL pública del gateway con `/api` para el webhook de PayPal). En desarrollo local los scripts/Makefile fijan defaults apuntando a la infra Docker; en AWS ECS las inyectará la task definition/Terraform (env + secrets). `payments-ms` requiere además `PAYPAL_BASE_URL`, `PAYPAL_CLIENT_ID`, `PAYPAL_SECRET`, `FRONTEND_RETURN_URL` y `FRONTEND_CANCEL_URL`.
+- Las variables `VITE_*` son **build-time** (Vite las embebe en el bundle); hoy solo `VITE_API_TARGET` (proxy de dev) y ya no hay URL de pagos build-time. En dev, `frontend/vite.config.ts` proxea `/api` a `VITE_API_TARGET` (default `http://localhost:3000`); en prod, `frontend/nginx.conf` proxea `/api/` a `client-gateway:3000` y hace fallback de SPA.
 - `.env` y `frontend/.env` están gitignoreados; plantillas: `.env.example` y `frontend/.env.example` (`make env-dev` las crea). `.dockerignore` bloquea `.env*` en builds. No commitear secretos.
 
 ## Convenciones del código
@@ -76,7 +76,7 @@ make frontend-dev     # Vite en :3010
 - Los servicios Prisma extienden `PrismaClient` e implementan `onModuleInit` con `$connect()`; importá `PrismaClient` desde `@prisma/products-client` / `@prisma/orders-client` / `@prisma/auth-client` (no `@prisma/client`). IDs de entidades y DTOs/params usan UUID v7 (`@IsUUID('7')`, `new ParseUUIDPipe({ version: '7' })`).
 - Logging con `new Logger('<Clase>')`. En microservicios lanzá `new RpcException({ statusCode: HttpStatus.X, message })`; en el gateway reenviá con `RpcException` y dejá que `RpcCustomExceptionFilter` (exportado desde `@app/common`) mapee a HTTP.
 - DTOs con `class-validator` y `class-transformer` (`@Type(() => Number)` para números que llegan como string). Todos los `main.ts` usan `ValidationPipe({ whitelist: true, forbidNonWhitelisted: true })`.
-- Frontend: Vue con `<script setup>`, stores Pinia, clientes API en `frontend/src/api` (axios con baseURL `/api` y token en `localStorage`; `payments.ts` usa `VITE_PAYMENTS_URL`), tipos en `src/types`, schemas zod/vee-validate en `src/validations/schemas.ts`, alias `@/` → `frontend/src`.
+- Frontend: Vue con `<script setup>`, stores Pinia, clientes API en `frontend/src/api` (axios con baseURL `/api` y token en `localStorage`; `payments.ts` usa el mismo cliente), tipos en `src/types`, schemas zod/vee-validate en `src/validations/schemas.ts`, alias `@/` → `frontend/src`.
 
 ## Planes y resúmenes de cambios
 

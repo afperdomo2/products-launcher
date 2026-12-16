@@ -129,16 +129,16 @@ y aliases como `gateway`, `auth`, `products`, `orders`, `payments`, `web`), `pnp
 | Servicio | URL | Notas |
 | --- | --- | --- |
 | Frontend | <http://localhost:3010> | Vite dev server |
-| Client Gateway | <http://localhost:3000> | Swagger en `/api/docs` |
-| Payments MS | <http://localhost:3003> | Swagger en `/api/docs` |
+| Client Gateway | <http://localhost:3000> | Swagger en `/api/docs` (incluye Payments) |
 | Monitor NATS | <http://localhost:8222> | Estado del broker local |
 
+- `payments-ms` es solo NATS (no expone HTTP); todo el frontend entra por el gateway.
 - Los scripts fijan por defecto `PORT` y `DATABASE_URL` locales de cada servicio: gateway `:3000`,
-  payments `:3003` y las 3 bases en el PostgreSQL local (`:5432`):
-  `orders_app`/`orders_db`, `products_app`/`products_db` y `auth_app`/`auth_db` (se pueden sobreescribir
-  exportando la variable en la shell).
+  payments `:3003` (solo para validación de config; no escucha HTTP) y las 3 bases en el PostgreSQL
+  local (`:5432`): `orders_app`/`orders_db`, `products_app`/`products_db` y `auth_app`/`auth_db` (se pueden
+  sobreescribir exportando la variable en la shell).
 - Webhook de PayPal: `BASE_URL` en `.env` debe ser una URL pública HTTPS terminada en `/api`
-  (en local se puede usar ngrok para exponer el puerto `3003`). Las redirecciones post-pago usan
+  (en local se puede usar ngrok para exponer el gateway `:3000`). Las redirecciones post-pago usan
   `FRONTEND_RETURN_URL` y `FRONTEND_CANCEL_URL`.
 
 <a id="base-de-datos"></a>
@@ -232,9 +232,8 @@ Salida: `dist/apps/<app>/src/main.js`.
 # El contexto de build es siempre la raíz del repo
 docker build -f apps/auth-ms/Dockerfile.prod -t auth-ms .
 
-# Frontend: VITE_PAYMENTS_URL es build-time y se pasa como build-arg
-docker build -f frontend/Dockerfile.prod \
-  --build-arg VITE_PAYMENTS_URL=https://payments.example.com -t frontend .
+# Frontend: sin variables build-time de pagos; usa /api del gateway
+docker build -f frontend/Dockerfile.prod -t frontend .
 ```
 
 ### 8.2 Configuración y secretos
@@ -248,11 +247,10 @@ staging/producción se gestionará con variables y `secrets` de ECS inyectados p
 | `JWT_SECRET` | Firma y verificación de JWT |
 | `NATS_SERVERS` | Endpoint(s) de NATS (lista separada por comas) |
 | `DATABASE_URL` | Conexión a la base PostgreSQL del servicio (`orders_db`, `products_db` o `auth_db`) |
-| `BASE_URL` | URL pública HTTPS con `/api` para el webhook de PayPal |
+| `BASE_URL` | URL pública HTTPS del gateway terminada en `/api` para el webhook de PayPal |
 | `PAYPAL_BASE_URL` | `https://api-m.paypal.com` en staging/producción |
 | `PAYPAL_CLIENT_ID`, `PAYPAL_SECRET` | Credenciales de la app de PayPal |
 | `FRONTEND_RETURN_URL`, `FRONTEND_CANCEL_URL` | Redirecciones post-pago al frontend |
-| `VITE_PAYMENTS_URL` | URL pública de payments-ms; **build-time** del frontend |
 
 ### 8.3 Migraciones y persistencia
 
@@ -280,5 +278,4 @@ Healthchecks `/health`, Secrets Manager/SSM, Service Connect/Nginx, instancia RD
 | Decisiones de arquitectura (ADRs) | [docs/adr/README.md](docs/adr/README.md) |
 | Licencia | [LICENSE](LICENSE) — PolyForm Noncommercial 1.0.0 |
 | Swagger del gateway | <http://localhost:3000/api/docs> |
-| Swagger de payments | <http://localhost:3003/api/docs> |
 | Monitor NATS | <http://localhost:8222> |

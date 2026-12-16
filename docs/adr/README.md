@@ -46,8 +46,9 @@ Qué habilita, qué cuesta y qué habría que revisar si cambia.
 | [0003](0003-gateway-bff-y-autenticacion-jwt.md) | Gateway BFF y autenticación JWT delegada a `auth-ms` | Aceptada |
 | [0004](0004-una-base-de-datos-por-servicio.md) | Una base de datos por servicio | Aceptada |
 | [0005](0005-prisma-con-clientes-no-estandar.md) | Prisma con clientes en rutas no estándar y hack de migraciones | Aceptada |
-| [0006](0006-payments-ms-hibrido-rest-y-nats.md) | `payments-ms` híbrido REST + NATS con llamado directo del browser | Aceptada |
+| [0006](0006-payments-ms-hibrido-rest-y-nats.md) | `payments-ms` híbrido REST + NATS con llamado directo del browser | Reemplazada por 0011 |
 | [0007](0007-configuracion-por-entorno.md) | Configuración por entorno: `.env`, defaults locales y `VITE_*` build-time | Aceptada |
 | [0008](0008-desarrollo-hibrido-y-dockerfiles-prod.md) | Desarrollo híbrido y solo `Dockerfile.prod` | Aceptada |
 | [0009](0009-destino-aws-ecs-ecr-terraform.md) | Destino AWS con ECS + ECR + Terraform | Propuesta |
 | [0010](0010-postgresql-unico-y-uuid-v7.md) | PostgreSQL único con 3 bases, Prisma en los 3 servicios y UUID v7 | Aceptada |
+| [0011](0011-payments-ms-solo-nats-y-gateway-unico-http.md) | `payments-ms` solo NATS y `client-gateway` como único ingreso HTTP | Aceptada |

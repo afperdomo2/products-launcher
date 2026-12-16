@@ -14,8 +14,8 @@ build.
 Cada app valida con Joi su `envs.config.ts` al arrancar y falla rápido si falta una variable; todas
 cargan el `.env` raíz con `dotenv/config`. Los valores locales por servicio (`PORT`, `DATABASE_URL`)
 se fijan como defaults en los scripts de `package.json`/`Makefile` y se pueden sobreescribir desde la
-shell. El frontend lee `frontend/.env`; las variables `VITE_*` (`VITE_PAYMENTS_URL`,
-`VITE_API_TARGET`) se inyectan en build.
+shell. El frontend lee `frontend/.env`; las variables `VITE_*` (`VITE_API_TARGET`, y antes
+`VITE_PAYMENTS_URL`, eliminada por el ADR 0011) se inyectan en build.
 
 ## Consecuencias
 

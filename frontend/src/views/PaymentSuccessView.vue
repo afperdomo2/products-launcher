@@ -107,7 +107,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { paymentsApi, PaymentsError } from '@/api/payments';
+import { paymentsApi } from '@/api/payments';
 import type { CapturePaymentResponse } from '@/types';
 
 type State = 'processing' | 'captured' | 'error';
@@ -133,16 +133,22 @@ onMounted(async () => {
     captureResult.value = await paymentsApi.captureOrder(token);
     state.value = 'captured';
   } catch (err) {
-    if (err instanceof PaymentsError) {
-      if (
-        err.message.toLowerCase().includes('already') ||
-        err.message.toLowerCase().includes('captured') ||
-        err.statusCode === 422
-      ) {
-        alreadyCaptured.value = true;
-      } else {
-        errorMessage.value = err.message;
-      }
+    const axiosError = err as any;
+    const rawMessage = axiosError?.response?.data?.message;
+    const message =
+      typeof rawMessage === 'string'
+        ? rawMessage
+        : Array.isArray(rawMessage)
+          ? rawMessage.join('. ')
+          : '';
+    if (
+      axiosError?.response?.status === 422 ||
+      message.toLowerCase().includes('already') ||
+      message.toLowerCase().includes('captured')
+    ) {
+      alreadyCaptured.value = true;
+    } else if (message) {
+      errorMessage.value = message;
     }
     state.value = 'error';
   }

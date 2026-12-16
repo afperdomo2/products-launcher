@@ -1,7 +1,8 @@
 <h1 id="arquitectura" title="Arquitectura — Products Launcher (monorepo NestJS + NATS + Vue 3)">Arquitectura — Products Launcher</h1>
 
 Monorepo **pnpm** con microservicios **NestJS** comunicados por **NATS** y una SPA **Vue 3 + Vite**.
-Solo `client-gateway` y `payments-ms` exponen HTTP; el resto consume mensajes NATS y persiste en su propia base.
+Solo `client-gateway` expone HTTP; el resto consume mensajes NATS y los servicios con datos (auth,
+products, orders) persisten en su propia base.
 
 > **Estado:** hoy existe únicamente el **entorno de desarrollo local**. Staging y producción están
 > **pendientes (a futuro)** y se desplegarán en **AWS (ECS + ECR + Terraform)**; ver [sección 8](#destino-aws).
@@ -28,22 +29,22 @@ Solo `client-gateway` y `payments-ms` exponen HTTP; el resto consume mensajes NA
 
 **Qué muestra el diagrama de desarrollo:**
 
-- **Host (apps nativas con pnpm):** `frontend` (Vue 3 + Vite en `:3010`), `client-gateway` (`:3000`),
-  `payments-ms` (REST `:3003` + NATS) y los microservicios NATS `auth-ms`, `products-ms` y `orders-ms`.
-  Los tres microservicios usan PostgreSQL con IDs UUID v7.
+- **Host (apps nativas con pnpm):** `frontend` (Vue 3 + Vite en `:3010`), `client-gateway` (`:3000`)
+  y los microservicios NATS `auth-ms`, `products-ms`, `orders-ms` y `payments-ms` (sin HTTP propio).
+  Auth, products y orders usan PostgreSQL con IDs UUID v7.
 - **Docker (`docker-compose.dev.yaml`, solo infraestructura):** NATS (`:4222` / monitor `:8222`) y
   PostgreSQL (`:5432`, una instancia con `orders_db`, `products_db` y `auth_db`, un usuario por base).
-- **Flujo principal:** el browser entra al frontend, Vite proxea `/api` al gateway y este habla con los
-  microservicios por NATS; el browser también llama directo a `payments-ms` para pagos y este a la API
-  sandbox de PayPal.
+- **Flujo principal:** el browser entra al frontend, Vite proxea `/api` al gateway y este habla con todos
+  los microservicios (incluido `payments-ms`) por NATS; `payments-ms` llama a la API sandbox de PayPal
+  y PayPal le envía el webhook a través del gateway.
 
 ### 1.1 Puertos y URLs locales
 
 | Recurso | Valor por defecto |
 | --- | --- |
 | Frontend (Vite dev) | `http://localhost:3010` (proxy `/api` → `http://localhost:3000`) |
-| `client-gateway` | `http://localhost:3000` · Swagger `/api/docs` |
-| `payments-ms` | `http://localhost:3003` · Swagger `/api/docs` (en la imagen prod escucha `:3000`) |
+| `client-gateway` | `http://localhost:3000` · Swagger `/api/docs` (incluye Payments) |
+| `payments-ms` | Sin HTTP (solo NATS); su API se consume vía `/api/payments` del gateway |
 | NATS | `nats://localhost:4222` · monitor `http://localhost:8222` |
 | PostgreSQL (1 instancia) | `localhost:5432` · `orders_db`/`orders_app`, `products_db`/`products_app`, `auth_db`/`auth_app` |
 
@@ -66,7 +67,7 @@ Solo `client-gateway` y `payments-ms` exponen HTTP; el resto consume mensajes NA
 | `apps/auth-ms` | Registro/login, setup del primer usuario y verificación de JWT (`JWT_SECRET`, expiración 2h) | Solo NATS | PostgreSQL + Prisma (`@prisma/auth-client`, tabla `users`, `email` único) | — |
 | `apps/products-ms` | CRUD de productos y validación de disponibilidad/stock para órdenes (sin auto-seed) | Solo NATS | PostgreSQL + Prisma (`@prisma/products-client`, tabla `Product`) | — |
 | `apps/orders-ms` | Creación/gestión de órdenes, ítems y `PaidOrder`; escucha eventos de pago | Solo NATS (+ evento) | PostgreSQL + Prisma (`@prisma/orders-client`) | — |
-| `apps/payments-ms` | App híbrida REST + NATS: crea órdenes en PayPal, captura pagos, webhook y CRUD de webhooks; CORS habilitado | HTTP `:3003` host (imagen prod `:3000`) + NATS | — | `/api/docs` |
+| `apps/payments-ms` | Microservicio NATS: crea órdenes en PayPal, captura pagos, procesa el webhook y CRUD de webhooks; expone su API a través del gateway | Solo NATS | — | — (Swagger en el gateway) |
 | `frontend` | SPA Vue 3 + Pinia + Vue Router; clientes axios en `src/api`; token en `localStorage` | Vite `:3010` dev; imagen `nginx:alpine` `:80` (futuro ECS) | — | — |
 
 ### Librerías compartidas
@@ -95,7 +96,7 @@ Los patrones no son uniformes entre servicios (importante al agregar mensajes nu
 | `auth-ms` | `authRegister`, `auth.setup`, `auth.hasSystemUser`, `auth.login.user`, `auth.verify.user` (el token viaja como string) |
 | `products-ms` | Objetos `{ cmd: 'create' \| 'findAll' \| 'findOne' \| 'update' \| 'remove' \| 'validateProducts' }` |
 | `orders-ms` | `'create'`, `'findAll'`, `'findOne'`, `'changeStatus'`; evento `@EventPattern('payment.created')` |
-| `payments-ms` | Mensaje `'create.order'`; emite `'payment.created'` hacia `orders-ms` |
+| `payments-ms` | Mensajes `'create.order'` (para `orders-ms`), `'payments.createOrder'`, `'payments.captureOrder'`, `'payments.paymentNotification'`, `'payments.createWebhook'`, `'payments.getWebhooks'`, `'payments.deleteWebhook'` (para el gateway); emite `'payment.created'` hacia `orders-ms` |
 
 `NATS_SERVERS` admite una lista separada por comas (`nats://host1:4222,nats://host2:4222`); se convierte en array al validar.
 
@@ -117,19 +118,32 @@ sequenceDiagram
     O->>N: NATS {cmd: validateProducts}
     N->>P: validateProducts
     P-->>O: productos válidos
-    O->>N: NATS create.order (payments-ms)
+    O-->>G: orden PENDING
+    G-->>B: orden PENDING
+    B->>G: POST /api/payments/create-order (JWT)
+    G->>N: NATS payments.createOrder (payments-ms)
     Y->>PP: crea orden de pago
-    Y-->>O: id/url de pago
-    O-->>B: orden PENDING + datos de pago
+    Y-->>G: url de pago
+    G-->>B: { url }
     B->>PP: usuario paga en PayPal
-    PP->>Y: POST /api/payments/payment-notification (webhook)
+    PP->>G: POST /api/payments/payment-notification (webhook, @Public)
+    G->>N: NATS payments.paymentNotification
     Y->>N: emite payment.created
     N->>O: @EventPattern('payment.created')
     O->>O: marca orden PAID/paid y crea PaidOrder
+    PP-->>B: redirige a FRONTEND_RETURN_URL
+    B->>G: GET /api/payments/complete-order?token=... (@Public)
+    G->>N: NATS payments.captureOrder
+    Y->>PP: captura pago
+    Y-->>G: datos del pago
+    G-->>B: datos del pago
 ```
 
-- `payments-ms` se llama **directo** desde el browser (`VITE_PAYMENTS_URL`, `:3003`), sin pasar por el gateway.
-- El webhook de PayPal requiere una URL pública HTTPS (`BASE_URL`; en local suele usarse ngrok).
+- Todo el tráfico HTTP del browser (incluidos los pagos) pasa por `client-gateway`; `payments-ms` es solo NATS.
+- `create-order` y `/api/payments/webhooks` requieren JWT; `complete-order` y `payment-notification` son
+  `@Public()` (el retorno de PayPal y el webhook no siempre llevan token).
+- El webhook de PayPal requiere una URL pública HTTPS del gateway terminada en `/api` (`BASE_URL`; en
+  local suele usarse ngrok apuntando al puerto `3000`).
 - Las redirecciones post-pago usan `FRONTEND_RETURN_URL` y `FRONTEND_CANCEL_URL`.
 
 ### 3.3 Autenticación y setup inicial
@@ -159,10 +173,9 @@ fuerza `/setup`; `POST /api/auth/setup` crea el primer usuario.
 
 | Servicio | Endpoints principales |
 | --- | --- |
-| `client-gateway` (`/api`) | `auth`: `POST /auth/register`, `POST /auth/login`, `GET /auth/has-system-user`, `POST /auth/setup`, `GET /auth/verify` · `products`: `POST/GET /products`, `GET/PATCH/DELETE /products/:id` (JWT) · `orders`: `POST/GET /orders`, `GET /orders/status/:status`, `GET/PATCH /orders/:id` (JWT) · Swagger en `/api/docs` |
-| `payments-ms` (`/api/payments`) | `POST /create-order`, `GET /complete-order`, `GET /cancel-order`, `POST /payment-notification` (webhook PayPal), `POST/GET /webhooks`, `DELETE /webhooks/:id` · Swagger en `/api/docs` |
+| `client-gateway` (`/api`) | `auth`: `POST /auth/register`, `POST /auth/login`, `GET /auth/has-system-user`, `POST /auth/setup`, `GET /auth/verify` · `products`: `POST/GET /products`, `GET/PATCH/DELETE /products/:id` (JWT) · `orders`: `POST/GET /orders`, `GET /orders/status/:status`, `GET/PATCH /orders/:id` (JWT) · `payments`: `POST /payments/create-order` (JWT), `GET /payments/complete-order` (`@Public`), `POST /payments/payment-notification` (webhook PayPal, `@Public`), `POST/GET /payments/webhooks` y `DELETE /payments/webhooks/:id` (JWT) · Swagger en `/api/docs` |
 
-Los microservicios `auth-ms`, `products-ms` y `orders-ms` no exponen HTTP: solo consumen NATS.
+Los microservicios `auth-ms`, `products-ms`, `orders-ms` y `payments-ms` no exponen HTTP: solo consumen NATS.
 
 ---
 
@@ -179,14 +192,14 @@ Cada app valida sus variables con Joi al importar `envs.config.ts`. Las apps car
 | `auth-ms` | `PORT`, `JWT_SECRET`, `NATS_SERVERS`, `DATABASE_URL` | `DATABASE_URL` = PostgreSQL (`auth_db`) |
 | `products-ms` | `PORT`, `DATABASE_URL`, `NATS_SERVERS` | `DATABASE_URL` = PostgreSQL (`products_db`) |
 | `orders-ms` | `PORT`, `DATABASE_URL`, `NATS_SERVERS` | `DATABASE_URL` = PostgreSQL (`orders_db`) |
-| `payments-ms` | `PORT`, `NATS_SERVERS`, `BASE_URL`, `FRONTEND_RETURN_URL`, `FRONTEND_CANCEL_URL`, `PAYPAL_BASE_URL`, `PAYPAL_CLIENT_ID`, `PAYPAL_SECRET` | `BASE_URL` debe ser URL pública HTTPS con `/api` para el webhook |
-| `frontend` | `VITE_PAYMENTS_URL` (build-time), `VITE_API_TARGET` (solo dev config) | Vite lee `frontend/.env`; en dev `VITE_PAYMENTS_URL` cae a `http://localhost:3003` |
+| `payments-ms` | `PORT`, `NATS_SERVERS`, `BASE_URL`, `FRONTEND_RETURN_URL`, `FRONTEND_CANCEL_URL`, `PAYPAL_BASE_URL`, `PAYPAL_CLIENT_ID`, `PAYPAL_SECRET` | `BASE_URL` debe ser la URL pública HTTPS del gateway terminada en `/api` para el webhook |
+| `frontend` | `VITE_API_TARGET` (solo dev config) | Vite lee `frontend/.env`; el frontend usa siempre `/api` del gateway |
 
-- `PORT` es exigido por Joi en los microservicios aunque no escuchen HTTP (solo gateway y payments hacen
-  `listen`; auth/products/orders usan transporte NATS). `libs/config` valida `PORT` y `NATS_SERVERS` en
-  cualquier proceso que importe `@app/config` (por ejemplo `NatsModule`).
-- Las variables `VITE_*` son **build-time**: Vite las embebe en el bundle al compilar el frontend; si
-  cambian, hay que rebuildar la imagen/artefacto del frontend.
+- `PORT` es exigido por Joi en los microservicios aunque no escuchen HTTP (solo el gateway hace
+  `listen`; auth/products/orders/payments usan transporte NATS). `libs/config` valida `PORT` y
+  `NATS_SERVERS` en cualquier proceso que importe `@app/config` (por ejemplo `NatsModule`).
+- Las variables `VITE_*` son **build-time**: Vite las embebe en el bundle al compilar el frontend. Ya no
+  hay URL de pagos build-time (`VITE_PAYMENTS_URL` se eliminó): todo pasa por `/api`.
 - En `.env.example` las credenciales manuales están **vacías** a propósito: `JWT_SECRET`
   (`openssl rand -hex 32`) y `PAYPAL_CLIENT_ID` / `PAYPAL_SECRET` se cargan manualmente. `make env-dev`
   copia `.env.example` → `.env` y `frontend/.env.example` → `frontend/.env` sin sobrescribir.
@@ -323,15 +336,15 @@ su base. En local es un contenedor `db-pg`; en AWS (futuro) será una sola insta
 
   ```sh
   docker build -f apps/auth-ms/Dockerfile.prod -t auth-ms .
-  docker build -f frontend/Dockerfile.prod --build-arg VITE_PAYMENTS_URL=https://payments.example.com -t frontend .
+  docker build -f frontend/Dockerfile.prod -t frontend .
   ```
 
   El fallback `cd <app> && docker build .` no funciona porque los Dockerfiles copian archivos del workspace.
 - **`.dockerignore` raíz** excluye `.env*`, `node_modules`, `dist`, `coverage`, datos locales (`*.db`,
   `apps/products-ms/data`, etc.) y `.terraform`, para no filtrar secretos/datos al build context ni a capas
   de imagen.
-- **Frontend prod:** `frontend/Dockerfile.prod` inyecta `VITE_PAYMENTS_URL` como `ARG`/`ENV` en build;
-  Nginx sirve la SPA, cachea assets con hash y proxea `/api/` a `http://client-gateway:3000`.
+- **Frontend prod:** `frontend/Dockerfile.prod` no requiere variables de build para pagos; Nginx sirve
+  la SPA, cachea assets con hash y proxea `/api/` a `http://client-gateway:3000`.
 
 ---
 
@@ -349,15 +362,14 @@ flowchart TB
     Users[Usuarios] --> ALB[ALB público / HTTPS]
     ALB -->|/| FENginx[ECS: frontend Nginx]
     ALB -->|/api| GW[ECS: client-gateway]
-    ALB --> PAYAPI[ECS: payments-ms<br/>endpoint público / dominio]
     FENginx -.->|/api Service Connect| GW
-    PAYAPI --> PAYPAL[PayPal webhook / API]
+    PAYPAL[PayPal API / webhook] -->|webhook HTTPS| ALB
     subgraph Privado[Subredes privadas]
         GW
         AUTH[auth-ms]
         PROD[products-ms]
         ORD[orders-ms]
-        PAYAPI
+        PAYAPI[payments-ms]
         NATS[NATS en ECS<br/>Service Connect / Cloud Map]
         RDS[(RDS PostgreSQL<br/>1 instancia · 3 bases)]
     end
@@ -375,8 +387,8 @@ flowchart TB
 - **ECR:** un repositorio por servicio (gateway, auth, products, orders, payments, frontend), tags
   inmutables (idealmente SHA de git). CI construye una vez y Terraform/ECS referencia la imagen; staging y
   prod deberían usar la misma imagen promovida cuando sea posible, variando solo variables/secrets.
-- **ECS (Fargate o EC2, a decidir):** task definition + service por componente. Solo `frontend`,
-  `client-gateway` y `payments-ms` necesitan exposición HTTP/ALB; `auth-ms`, `products-ms` y `orders-ms`
+- **ECS (Fargate o EC2, a decidir):** task definition + service por componente. Solo `frontend` y
+  `client-gateway` necesitan exposición HTTP/ALB; `auth-ms`, `products-ms`, `orders-ms` y `payments-ms`
   no hacen `listen` HTTP (solo NATS), por lo que no requieren target group ni puerto publicado.
 - **Terraform:** red/VPC, ALB, ECR, ECS, IAM, security groups, Service Connect/Cloud Map,
   Secrets Manager/SSM, RDS PostgreSQL (1 instancia con 3 bases), DNS/TLS y alarmas. Entornos separados (staging/prod) con estado remoto y
@@ -390,11 +402,9 @@ flowchart TB
   Manager/SSM) para `DATABASE_URL`, `JWT_SECRET`, `PAYPAL_CLIENT_ID/SECRET`, etc.
 - `NATS_SERVERS` y URLs de bases pasan a apuntar a los endpoints gestionados/Service Connect (siguen siendo
   variables; el código no hardcodea hosts).
-- `BASE_URL` de `payments-ms` debe ser la URL pública HTTPS del endpoint de pagos (para el webhook de
-  PayPal); `FRONTEND_RETURN_URL`/`FRONTEND_CANCEL_URL` apuntan al dominio del frontend.
-- `VITE_PAYMENTS_URL` es build-time: o se construye una imagen de frontend por entorno con el `ARG`
-  correspondiente (staging/prod), o se migra a configuración runtime servida por Nginx (`config.js`).
-  Decidir antes de Terraform.
+- `BASE_URL` de `payments-ms` debe ser la URL pública HTTPS del gateway terminada en `/api` (para el
+  webhook de PayPal); `FRONTEND_RETURN_URL`/`FRONTEND_CANCEL_URL` apuntan al dominio del frontend.
+- El frontend no necesita variables de entorno de pagos: usa `/api/payments/...` del gateway.
 - `frontend/nginx.conf` apunta a `http://client-gateway:3000`. En ECS debe resolverse vía
   **Service Connect/Cloud Map** con nombre `client-gateway` (proxy estable) o moverse el ruteo `/api` al
   ALB. Nginx resuelve DNS al iniciar; evitar depender de IPs de tasks.
@@ -404,7 +414,7 @@ flowchart TB
 | Tema | Estado actual | Acción futura |
 | --- | --- | --- |
 | Terraform / CI-CD | No existe infraestructura como código ni pipeline en el repo | Crear módulos Terraform (red, ALB, ECR, ECS, IAM, secretos, DBs) y workflow de build/push a ECR |
-| Healthchecks ALB/ECS | No existen endpoints `/health` en gateway/payments | Agregar endpoint de salud HTTP y configurar `healthCheck` de ALB y ECS |
+| Healthchecks ALB/ECS | No existen endpoints `/health` en el gateway | Agregar endpoint de salud HTTP y configurar `healthCheck` de ALB y ECS |
 | Migraciones (3 servicios) | El `CMD` de orders/auth/products ejecuta `prisma migrate deploy` al arrancar cada task | Mover a una task one-off en el pipeline de deploy para evitar carreras con múltiples tasks |
 | RDS PostgreSQL | En dev, un contenedor con 3 bases; en AWS, pendiente | Una instancia RDS PostgreSQL (Single-AZ para lab) con `orders_db`, `products_db` y `auth_db` y 3 usuarios; privada, SG solo desde ECS. Al terminar el lab, snapshot y borrar (detener RDS se reinicia a los 7 días) |
 | NATS | Contenedor en `docker-compose.dev.yaml` | Definir NATS gestionado/en ECS con Service Connect o reemplazo por SNS/SQS (implica cambiar patrones NATS) |
@@ -425,7 +435,7 @@ flowchart TB
 | NATS como bus entre gateway y microservicios | Desacople y mensajería ligera; solo dos servicios exponen HTTP | Los patrones NATS no son uniformes; documentarlos al agregar mensajes |
 | PostgreSQL único con una base por servicio + Prisma en los 3 | Un solo motor que operar (local y RDS), constraints/transacciones reales, menos superficie que SQLite+Mongo | Una instancia con 3 bases/usuarios; `pnpm prisma:generate` genera orders, products y auth |
 | UUID v7 en todos los IDs | No enumerable, generable sin secuencia, ordenable por tiempo y con buena localidad de índices | IDs `uuid` nativos; `productId`/`userId` cross-service como UUID string; rompe contratos que asumían `number` |
-| Browser llama directo a `payments-ms` | La app de pagos es híbrida REST+NATS y maneja el flujo PayPal/webhooks | `VITE_PAYMENTS_URL` es build-time y requiere estrategia por entorno en AWS |
+| Todo el tráfico HTTP pasa por `client-gateway`; `payments-ms` es solo NATS | Un solo ingress público, auth centralizada y sin URL de pagos build-time; el webhook de PayPal entra por el gateway (`@Public`) y se reenvía por NATS | `BASE_URL` apunta al gateway; `payments-ms` queda privado en AWS y no requiere dominio propio |
 | Imágenes multi-stage `Dockerfile.prod` con build desde la raíz | Artefactos reproducibles para ECR/ECS; `.dockerignore` evita secretos/datos | No construir con `cd <app> && docker build .`; el contexto es el monorepo |
 
 ### 9.2 Convenciones de código
@@ -444,7 +454,7 @@ flowchart TB
   (no `@prisma/client`).
 - DTOs/params de IDs usan UUID v7 (`@IsUUID('7')`, `new ParseUUIDPipe({ version: '7' })`).
 - Frontend: Vue `<script setup>`, stores Pinia, clientes API en `frontend/src/api` (axios baseURL `/api` y
-  token en `localStorage`; `payments.ts` usa `VITE_PAYMENTS_URL`), tipos en `src/types`, schemas
+  token en `localStorage`; `payments.ts` usa el mismo cliente), tipos en `src/types`, schemas
   zod/vee-validate en `src/validations/schemas.ts` y alias `@/` → `frontend/src`.
 
 ---

@@ -22,13 +22,13 @@ Swagger y las herramientas de Docker/Prisma. Cuando exista infraestructura AWS, 
 
    ```sh
    curl -s http://localhost:8222/varz | head                # NATS vivo
-   curl -s -o /dev/null -w "%{http_code}\n" http://localhost:3000/api/docs   # gateway
-   curl -s -o /dev/null -w "%{http_code}\n" http://localhost:3003/api/docs   # payments
+   curl -s -o /dev/null -w "%{http_code}\n" http://localhost:3000/api/docs   # gateway (único HTTP)
    ```
 
-   `200` en Swagger indica que el proceso HTTP responde. Un microservicio NATS (`auth-ms`,
-   `products-ms`, `orders-ms`) no expone HTTP: confirmá su arranque por log (`🚀 Running on PORT`),
-   la conexión a su DB (`💎 Connected to the database`) y probá un endpoint del gateway que lo use.
+   `200` en Swagger indica que el proceso HTTP responde. Los microservicios NATS (`auth-ms`,
+   `products-ms`, `orders-ms`, `payments-ms`) no exponen HTTP: confirmá su arranque por log
+   (`🚀 Payments microservice running` en payments), la conexión a su DB (`💎 Connected to the
+   database` en auth/products/orders) y probá un endpoint del gateway que lo use.
 
 ## 2. Fallos de arranque comunes
 
@@ -37,7 +37,7 @@ Swagger y las herramientas de Docker/Prisma. Cuando exista infraestructura AWS, 
 | `Config validation error: "X" is required` | Falta una variable en `.env` o en el entorno | Completar `.env` (ver tabla de variables en `docs/ARCHITECTURE.md`); `make env-dev` no sobreescribe un `.env` existente. `PORT` y `NATS_SERVERS` son obligatorios en todos los servicios, incluso los que no escuchan HTTP |
 | `Config validation error: ... must be a valid uri` | `BASE_URL`, `FRONTEND_*_URL` o `PAYPAL_BASE_URL` con formato inválido en `payments-ms` | Corregir la URL; `BASE_URL` debe ser pública HTTPS terminada en `/api` (en local, túnel tipo ngrok) |
 | `Cannot find module '@prisma/products-client'`, `orders-client` o `auth-client` | Clientes Prisma no generados (install limpio o cambio de schema) | `make prisma-generate` y reintentar |
-| `EADDRINUSE` en `3000`, `3003` o `3010` | Otro proceso ocupa el puerto (por ejemplo, gateway y un `start:dev` con `PORT` repetido) | `ss -ltnp \| grep -E ':(3000\|3003\|3010)'` y detener el proceso; o exportar otro `PORT` (si cambiás el puerto del gateway, ajustá `VITE_API_TARGET` del frontend) |
+| `EADDRINUSE` en `3000` o `3010` | Otro proceso ocupa el puerto (por ejemplo, gateway y un `start:dev` con `PORT` repetido) | `ss -ltnp \| grep -E ':(3000\|3010)'` y detener el proceso; o exportar otro `PORT` (si cambiás el puerto del gateway, ajustá `VITE_API_TARGET` del frontend) |
 | `ECONNREFUSED` a `localhost:5432` o `4222` | Infra Docker caída o puerto mapeado distinto | `make infra-up`, esperar healthchecks (`make infra-ps`), revisar `docker-compose.dev.yaml` y `.env` |
 | `Can't reach database server` / `P1001` en auth, products u orders | PostgreSQL no arrancó, el volumen no se inicializó o `DATABASE_URL` usa credenciales/base incorrectas | Revisar `make infra-logs SERVICE=db-pg`; los defaults son `*_app:123456@localhost:5432/{orders_db,products_db,auth_db}`. Si el volumen es viejo y no tiene las 3 bases: `make infra-down-v && make infra-up && make db-migrate-deploy` |
 | `prisma migrate deploy` falla | Postgres no listo o migraciones pendientes/rotas | `make db-<servicio>-migrate-status`; luego `make db-migrate-deploy`. Si la DB es descartable en dev: `make db-<servicio>-migrate-reset` (destructivo) |
@@ -48,8 +48,10 @@ Swagger y las herramientas de Docker/Prisma. Cuando exista infraestructura AWS, 
 ### `client-gateway` (HTTP `:3000`)
 
 - **No arranca:** faltan `PORT` o `NATS_SERVERS`. Revisar log de validación.
-- **`500`/errores en endpoints de productos, órdenes o auth:** el microservicio destino no está
+- **`500`/errores en endpoints de productos, órdenes, pagos o auth:** el microservicio destino no está
   corriendo o el patrón NATS no coincide. Verificar logs del servicio destino y que NATS esté arriba.
+- **`502`/`500` en `POST /api/payments/create-order` o `GET /api/payments/complete-order`:** revisar
+  logs de `payments-ms` y la respuesta de PayPal; el gateway solo reenvía por NATS.
 - **`401 Unauthorized` en todas las requests protegidas:** token expirado (dura 2 h), `JWT_SECRET`
   distinto entre `auth-ms` y el entorno, o `auth-ms` caído. Probar login de nuevo; si persiste en
   dev, verificar `JWT_SECRET` en `.env` y reiniciar `auth-ms` y gateway.
@@ -106,7 +108,7 @@ Swagger y las herramientas de Docker/Prisma. Cuando exista infraestructura AWS, 
   `orders.product_id`/`user_id` son UUID; `product_id` referencia lógicamente a `products_db` y
   `user_id` a `auth_db` (sin FK entre bases). Cada base se consulta con su propio usuario/base.
 
-### `payments-ms` (HTTP `:3003` + NATS)
+### `payments-ms` (NATS + API PayPal)
 
 - **No arranca:** faltan `BASE_URL`, `FRONTEND_*_URL`, `PAYPAL_BASE_URL`, `PAYPAL_CLIENT_ID` o
   `PAYPAL_SECRET`. Completar `.env`.
@@ -114,13 +116,15 @@ Swagger y las herramientas de Docker/Prisma. Cuando exista infraestructura AWS, 
   (revisar `PAYPAL_BASE_URL`: `https://sandbox.paypal.com` en `.env.example` para pruebas y
   `https://api-m.paypal.com` en producción) o falta de red. Confirmar logs de
   `AuthService`/`PaymentsService`.
-- **El webhook no llega tras pagar:** `BASE_URL` no es pública/HTTPS o no termina en `/api`; PayPal
-  envía a `${BASE_URL}/payments/payment-notification`. En local, exponer el puerto `3003` con ngrok y
-  actualizar `BASE_URL`; registrar/verificar el webhook con los endpoints `POST /api/payments/webhooks`
-  y `GET /api/payments/webhooks` (Swagger en `:3003/api/docs`).
-- **El frontend no puede llamar a pagos (CORS/red):** `VITE_PAYMENTS_URL` apunta a un host/puerto
-  incorrecto o `payments-ms` está caído. En dev se lee de `frontend/.env`; en prod es **build-time**:
-  corregir el build-arg y reconstruir la imagen del frontend.
+- **El webhook no llega tras pagar:** `BASE_URL` no es la URL pública/HTTPS del gateway terminada en
+  `/api`; PayPal envía a `${BASE_URL}/payments/payment-notification` (ruta pública del gateway). En
+  local, exponer el puerto `3000` del gateway con ngrok y actualizar `BASE_URL`; registrar/verificar el
+  webhook con los endpoints `POST /api/payments/webhooks` y `GET /api/payments/webhooks` (requieren JWT,
+  Swagger en `:3000/api/docs`).
+- **El frontend no puede llamar a pagos:** ahora entra por `POST /api/payments/create-order` y
+  `GET /api/payments/complete-order` en el gateway. Revisar que `client-gateway` y `payments-ms` estén
+  arriba, el token JWT (para `create-order`) y los logs de ambos servicios.
+- **`401` al crear orden de pago:** token ausente o expirado; el endpoint requiere JWT.
 - **Redirecciones post-pago incorrectas:** revisar `FRONTEND_RETURN_URL` y `FRONTEND_CANCEL_URL`.
 - **Pago capturado pero la orden no pasa a `PAID`:** `orders-ms` caído al emitir `payment.created`,
   evento perdido (NATS core no persiste mensajes) o error al procesar el evento. Ver sección 5.
@@ -130,7 +134,8 @@ Swagger y las herramientas de Docker/Prisma. Cuando exista infraestructura AWS, 
 - **502 en `/api`:** `client-gateway` caído o `VITE_API_TARGET`/proxy de Nginx mal configurado.
 - **Página en blanco o error de build:** correr `make frontend-build` y revisar salida de `vue-tsc`;
   en dev revisar consola de Vite.
-- **Errores de conexión con pagos:** sección `payments-ms` (`VITE_PAYMENTS_URL`).
+- **Errores de conexión con pagos:** sección `payments-ms` (el frontend usa `/api/payments/...` del
+  gateway).
 - **404 al refrescar rutas en prod:** el fallback de SPA de `frontend/nginx.conf` no debe alterarse.
 
 ## 4. Infraestructura local
@@ -144,13 +149,14 @@ Swagger y las herramientas de Docker/Prisma. Cuando exista infraestructura AWS, 
 
 ## 5. Incidente de pago (flujo crítico)
 
-Flujo: `POST /api/orders` → `orders-ms` valida stock en `products-ms` → `payments-ms` crea orden
-PayPal → usuario paga → PayPal llama al webhook → `payments-ms` emite `payment.created` → `orders-ms`
-marca la orden `PAID`/`paid` y crea `PaidOrder`.
+Flujo: `POST /api/orders` → `orders-ms` valida stock en `products-ms`; el frontend crea la orden de
+pago con `POST /api/payments/create-order` → gateway → `payments-ms` crea orden PayPal → usuario paga
+→ PayPal llama al webhook `POST /api/payments/payment-notification` del gateway → `payments-ms` emite
+`payment.created` → `orders-ms` marca la orden `PAID`/`paid` y crea `PaidOrder`.
 
 1. Confirmar en los logs de `orders-ms` que la orden se creó y qué estado tiene (`PENDING`).
-2. Confirmar en los logs de `payments-ms` si llegó `POST /api/payments/payment-notification` y si se
-   emitió `payment.created`.
+2. Confirmar en los logs del gateway y de `payments-ms` que llegó
+   `POST /api/payments/payment-notification` y si se emitió `payment.created`.
 3. Si no llegó el webhook: revisar en el dashboard de PayPal el evento `PAYMENT.CAPTURE.COMPLETED`,
    la URL registrada y que `BASE_URL` sea accesible desde internet. PayPal permite reenviar el evento
    desde su dashboard; reenviarlo con `orders-ms` y `payments-ms` arriba.

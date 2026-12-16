@@ -1,6 +1,6 @@
 # 0006 — `payments-ms` híbrido REST + NATS con llamado directo del browser
 
-- **Estado:** Aceptada
+- **Estado:** Reemplazada por [0011](0011-payments-ms-solo-nats-y-gateway-unico-http.md)
 - **Fecha:** 2026-12-16
 
 ## Contexto
