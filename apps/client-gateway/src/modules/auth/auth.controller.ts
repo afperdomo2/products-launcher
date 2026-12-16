@@ -20,23 +20,37 @@ import {
 } from '@nestjs/swagger';
 
 import { firstValueFrom } from 'rxjs';
+import { ErrorResponseDto } from 'src/common/dto/error-response.dto';
 import { Services } from 'src/enums';
+import { UserResponseDto } from '../users/entities/user.entity';
 import { Token, User } from './decorators';
 import { LoginUserDto, RegisterUserDto } from './dto';
+import { AuthResponseDto } from './entities/auth-response.dto';
 import { JwtAuthGuard } from './guards';
 import { CurrentUser } from './interfaces/current-user.interface';
 
 @Controller('auth')
-@ApiTags('Auth')
+@ApiTags('Autenticación')
 export class AuthController {
   constructor(
     @Inject(Services.NATS_SERVICE) private readonly client: ClientProxy,
   ) {}
 
   @Post('register')
-  @ApiOperation({ summary: 'Register a new user' })
-  @ApiCreatedResponse({ description: 'User registered successfully' })
-  @ApiBadRequestResponse({ description: 'User with this email already exists' })
+  @ApiOperation({
+    summary: 'Registrar un usuario',
+    description:
+      'Crea una cuenta nueva con nombre, correo electrónico y contraseña, y devuelve el usuario junto con un token JWT válido por 2 horas. Endpoint público.',
+  })
+  @ApiCreatedResponse({
+    description: 'Usuario registrado exitosamente',
+    type: AuthResponseDto,
+  })
+  @ApiBadRequestResponse({
+    description:
+      'El correo electrónico ya está registrado o los datos son inválidos',
+    type: ErrorResponseDto,
+  })
   async registerUser(@Body() registerUser: RegisterUserDto) {
     try {
       return await firstValueFrom(
@@ -48,17 +62,35 @@ export class AuthController {
   }
 
   @Post('login')
-  @ApiOperation({ summary: 'Login a user' })
-  @ApiOkResponse({ description: 'User logged in successfully' })
-  @ApiUnauthorizedResponse({ description: 'Invalid credentials' })
+  @ApiOperation({
+    summary: 'Iniciar sesión',
+    description:
+      'Autentica al usuario con su correo electrónico y contraseña y devuelve los datos del usuario junto con un token JWT válido por 2 horas. Endpoint público.',
+  })
+  @ApiOkResponse({
+    description: 'Inicio de sesión exitoso',
+    type: AuthResponseDto,
+  })
+  @ApiUnauthorizedResponse({
+    description: 'Credenciales inválidas',
+    type: ErrorResponseDto,
+  })
   @HttpCode(HttpStatus.OK)
   async loginUser(@Body() loginUser: LoginUserDto) {
     return this.client.send('auth.login.user', loginUser);
   }
 
   @Get('has-system-user')
-  @ApiOperation({ summary: 'Check if system user exists' })
-  @ApiOkResponse({ description: 'Returns true if system user exists' })
+  @ApiOperation({
+    summary: 'Consultar si existe el usuario del sistema',
+    description:
+      'Indica si ya existe al menos un usuario administrador del sistema. Lo usa el frontend para redirigir al asistente de configuración inicial. Endpoint público.',
+  })
+  @ApiOkResponse({
+    description:
+      'Devuelve true si el usuario del sistema ya existe, false en caso contrario',
+    schema: { type: 'boolean', example: false },
+  })
   async hasSystemUser() {
     try {
       return await firstValueFrom(this.client.send('auth.hasSystemUser', {}));
@@ -68,9 +100,19 @@ export class AuthController {
   }
 
   @Post('setup')
-  @ApiOperation({ summary: 'Create first system user' })
-  @ApiCreatedResponse({ description: 'System user created successfully' })
-  @ApiBadRequestResponse({ description: 'System user already exists' })
+  @ApiOperation({
+    summary: 'Crear el primer usuario del sistema',
+    description:
+      'Crea el usuario administrador inicial. Solo está disponible si todavía no existe un usuario del sistema; si ya existe, responde 400. Endpoint público.',
+  })
+  @ApiCreatedResponse({
+    description: 'Usuario del sistema creado exitosamente',
+    type: AuthResponseDto,
+  })
+  @ApiBadRequestResponse({
+    description: 'El usuario del sistema ya existe o los datos son inválidos',
+    type: ErrorResponseDto,
+  })
   async setupUser(@Body() registerUser: RegisterUserDto) {
     try {
       const hasSystemUser = await firstValueFrom(
@@ -90,9 +132,19 @@ export class AuthController {
 
   @UseGuards(JwtAuthGuard)
   @Get('verify')
-  @ApiOperation({ summary: 'Verify user' })
-  @ApiOkResponse({ description: 'User verified successfully' })
-  @ApiUnauthorizedResponse({ description: 'Invalid token' })
+  @ApiOperation({
+    summary: 'Verificar el token JWT',
+    description:
+      'Valida el token JWT enviado en el header Authorization y devuelve los datos del usuario junto con un token renovado. Requiere JWT.',
+  })
+  @ApiOkResponse({
+    description: 'Token válido: devuelve el usuario y el token renovado',
+    type: AuthResponseDto,
+  })
+  @ApiUnauthorizedResponse({
+    description: 'Token inválido o ausente',
+    type: ErrorResponseDto,
+  })
   @ApiBearerAuth()
   async verifyUser(@User() user: CurrentUser, @Token() token: string) {
     return this.client.send('auth.verify.user', token);
@@ -100,9 +152,19 @@ export class AuthController {
 
   @UseGuards(JwtAuthGuard)
   @Get('me')
-  @ApiOperation({ summary: 'Get the authenticated user' })
-  @ApiOkResponse({ description: 'Authenticated user returned successfully' })
-  @ApiUnauthorizedResponse({ description: 'Invalid token' })
+  @ApiOperation({
+    summary: 'Obtener el usuario autenticado',
+    description:
+      'Devuelve los datos del usuario asociado al token JWT enviado en el header Authorization. Requiere JWT.',
+  })
+  @ApiOkResponse({
+    description: 'Datos del usuario autenticado',
+    type: UserResponseDto,
+  })
+  @ApiUnauthorizedResponse({
+    description: 'Token inválido o ausente',
+    type: ErrorResponseDto,
+  })
   @ApiBearerAuth()
   async me(@User() user: CurrentUser) {
     try {

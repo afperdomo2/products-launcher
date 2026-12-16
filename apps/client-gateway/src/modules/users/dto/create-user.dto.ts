@@ -8,7 +8,7 @@ import {
 
 export class CreateUserDto {
   @ApiProperty({
-    description: 'User name',
+    description: 'Nombre completo del usuario',
     example: 'Ana Pérez',
   })
   @IsString({ message: 'El nombre debe ser un texto válido' })
@@ -16,7 +16,7 @@ export class CreateUserDto {
   readonly name: string;
 
   @ApiProperty({
-    description: 'User email',
+    description: 'Correo electrónico del usuario (debe ser único)',
     example: 'ana@host.com',
   })
   @IsEmail({}, { message: 'El correo electrónico debe ser válido' })
@@ -25,8 +25,9 @@ export class CreateUserDto {
   readonly email: string;
 
   @ApiProperty({
-    description: 'User password (min 8 characters)',
+    description: 'Contraseña del usuario (mínimo 8 caracteres)',
     example: 'Abc123456',
+    minLength: 8,
   })
   @IsString({ message: 'La contraseña debe ser un texto válido' })
   @IsNotEmpty({ message: 'La contraseña es obligatoria' })

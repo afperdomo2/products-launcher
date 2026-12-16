@@ -3,7 +3,7 @@ import { IsEmail, IsNotEmpty, IsString } from 'class-validator';
 
 export class LoginUserDto {
   @ApiProperty({
-    description: 'User email',
+    description: 'Correo electrónico del usuario',
     example: 'admin@host.com',
   })
   @IsEmail({}, { message: 'El correo electrónico debe ser válido' })
@@ -12,7 +12,7 @@ export class LoginUserDto {
   readonly email: string;
 
   @ApiProperty({
-    description: 'User password',
+    description: 'Contraseña del usuario',
     example: 'Abc123456',
   })
   @IsString({ message: 'La contraseña debe ser un texto válido' })

@@ -3,7 +3,7 @@ import { IsNotEmpty, IsNumber, IsPositive, IsUUID } from 'class-validator';
 
 export class OrderItemDto {
   @ApiProperty({
-    description: 'Product ID (UUID v7)',
+    description: 'ID del producto (UUID v7)',
     example: '0190f1a0-7b2c-7d3e-8f4a-123456789abc',
     required: true,
   })
@@ -12,7 +12,7 @@ export class OrderItemDto {
   productId: string;
 
   @ApiProperty({
-    description: 'Quantity of the product',
+    description: 'Cantidad del producto (mayor a 0)',
     example: 10,
     required: true,
   })

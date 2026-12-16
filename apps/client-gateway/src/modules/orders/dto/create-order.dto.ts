@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiHideProperty, ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   ArrayMinSize,
@@ -10,17 +10,14 @@ import {
 import { OrderItemDto } from './order-item.dto';
 
 export class CreateOrderDto {
-  @ApiProperty({
-    description: 'User ID from JWT (added by backend)',
-    type: String,
-    required: false,
-  })
+  // El gateway lo reemplaza con el id del usuario del token JWT
+  @ApiHideProperty()
   @IsOptional()
   @IsString()
   userId?: string;
 
   @ApiProperty({
-    description: 'List of items to order',
+    description: 'Lista de productos a pedir (al menos uno)',
     type: [OrderItemDto],
     required: true,
   })

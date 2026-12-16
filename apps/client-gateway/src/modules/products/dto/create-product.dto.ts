@@ -9,7 +9,7 @@ import {
 
 export class CreateProductDto {
   @ApiProperty({
-    description: 'Product name',
+    description: 'Nombre del producto',
     example: 'Iphone 15 pro max',
   })
   @IsString({ message: 'El nombre debe ser un texto válido' })
@@ -17,15 +17,15 @@ export class CreateProductDto {
   readonly name: string;
 
   @ApiProperty({
-    description: 'Product description',
-    example: 'The best phone in the market',
+    description: 'Descripción del producto',
+    example: 'El mejor teléfono del mercado',
   })
   @IsString({ message: 'La descripción debe ser un texto válido' })
   @IsNotEmpty({ message: 'La descripción es obligatoria' })
   readonly description: string;
 
   @ApiProperty({
-    description: 'Product price',
+    description: 'Precio unitario del producto (mayor a 0)',
     example: 999.99,
   })
   @IsNumber(
@@ -37,7 +37,7 @@ export class CreateProductDto {
   readonly price: number;
 
   @ApiProperty({
-    description: 'Product stock',
+    description: 'Cantidad disponible en inventario (no puede ser negativa)',
     example: 100,
   })
   @IsNumber({}, { message: 'El stock debe ser un número válido' })

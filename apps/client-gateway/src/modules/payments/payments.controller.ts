@@ -13,24 +13,39 @@ import {
 } from '@nestjs/common';
 import { ClientProxy, RpcException } from '@nestjs/microservices';
 import {
+  ApiBadGatewayResponse,
+  ApiBadRequestResponse,
   ApiBearerAuth,
+  ApiBody,
   ApiCreatedResponse,
+  ApiInternalServerErrorResponse,
   ApiNoContentResponse,
+  ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiParam,
+  ApiQuery,
   ApiTags,
   ApiUnauthorizedResponse,
   ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 import { firstValueFrom } from 'rxjs';
 
+import { ErrorResponseDto } from 'src/common/dto/error-response.dto';
 import { Services } from 'src/enums';
 import { Public } from '../auth/decorators';
 import { JwtAuthGuard } from '../auth/guards';
 import { CreateOrderDto } from './dto/create-order.dto';
+import {
+  CompletePaymentOrderResponseDto,
+  CreateWebhookResponseDto,
+  DeleteWebhookResponseDto,
+  PaymentOrderCreatedResponseDto,
+  WebhookListResponseDto,
+} from './entities/payment-response.dto';
 
 @Controller('payments')
-@ApiTags('Payments')
+@ApiTags('Pagos')
 @UseGuards(JwtAuthGuard)
 export class PaymentsController {
   constructor(
@@ -39,12 +54,26 @@ export class PaymentsController {
 
   @Post('create-order')
   @ApiOperation({
-    summary: 'Crear nueva orden de pago',
+    summary: 'Crear una orden de pago en PayPal',
     description:
-      'Crea una nueva orden de pago en PayPal con los items especificados. Retorna una URL para que el usuario complete el pago.',
+      'Crea una nueva orden de pago en PayPal con los ítems especificados y devuelve la URL para que el usuario complete el pago. Requiere JWT.',
   })
-  @ApiCreatedResponse({ description: 'Orden creada exitosamente' })
-  @ApiUnauthorizedResponse({ description: 'Invalid token' })
+  @ApiCreatedResponse({
+    description: 'Orden de pago creada exitosamente',
+    type: PaymentOrderCreatedResponseDto,
+  })
+  @ApiBadRequestResponse({
+    description: 'Los datos de la orden de pago son inválidos',
+    type: ErrorResponseDto,
+  })
+  @ApiUnauthorizedResponse({
+    description: 'Token inválido o ausente',
+    type: ErrorResponseDto,
+  })
+  @ApiBadGatewayResponse({
+    description: 'Error al comunicarse con PayPal',
+    type: ErrorResponseDto,
+  })
   @ApiBearerAuth()
   async createOrder(@Body() createOrder: CreateOrderDto) {
     try {
@@ -59,16 +88,28 @@ export class PaymentsController {
   @Public()
   @Get('complete-order')
   @ApiOperation({
-    summary: 'Completar orden de pago',
+    summary: 'Completar una orden de pago',
     description:
-      'Endpoint de redirección después del pago exitoso en PayPal. Captura la orden y retorna los detalles del pago.',
+      'Endpoint público de redirección después del pago exitoso en PayPal. Captura la orden y devuelve los detalles del pago. PayPal redirige aquí con el parámetro ?token=... configurado en FRONTEND_RETURN_URL.',
+  })
+  @ApiQuery({
+    name: 'token',
+    required: true,
+    description: 'Token de la orden que PayPal agrega a la URL de retorno',
+    example: '5O190127TN364715T',
   })
   @ApiOkResponse({
     status: HttpStatus.OK,
     description: 'Pago realizado exitosamente',
+    type: CompletePaymentOrderResponseDto,
   })
   @ApiUnprocessableEntityResponse({
     description: 'La orden ya fue capturada anteriormente',
+    type: ErrorResponseDto,
+  })
+  @ApiInternalServerErrorResponse({
+    description: 'Error al capturar la orden en PayPal',
+    type: ErrorResponseDto,
   })
   async completeOrder(@Query('token') token: string) {
     try {
@@ -84,9 +125,63 @@ export class PaymentsController {
   @Post('payment-notification')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
-    summary: 'Webhook de notificación de pago (HTTPS requerido)',
+    summary: 'Recibir notificación de pago de PayPal (webhook)',
     description:
-      'Recibe notificaciones de PayPal cuando se completa un pago. Procesa el evento PAYMENT.CAPTURE.COMPLETED.',
+      'Endpoint público que recibe las notificaciones de PayPal cuando se completa un pago (requiere URL pública HTTPS en BASE_URL). Solo procesa el evento PAYMENT.CAPTURE.COMPLETED, que marca la orden como PAID y registra el pago. Responde 204 sin cuerpo.',
+  })
+  @ApiBody({
+    description:
+      'Evento enviado por PayPal. Solo se procesa cuando event_type es PAYMENT.CAPTURE.COMPLETED.',
+    schema: {
+      type: 'object',
+      properties: {
+        id: {
+          type: 'string',
+          description: 'ID del evento en PayPal',
+          example: 'WH-2WR32451HC0233532-67976317FL4543714',
+        },
+        event_type: {
+          type: 'string',
+          description: 'Tipo de evento de PayPal',
+          example: 'PAYMENT.CAPTURE.COMPLETED',
+        },
+        summary: {
+          type: 'string',
+          description: 'Resumen del evento',
+          example: 'Payment completed for $ 1,999.98 USD',
+        },
+        resource: {
+          type: 'object',
+          properties: {
+            id: {
+              type: 'string',
+              description: 'ID del pago en PayPal',
+              example: '5O190127TN364715T',
+            },
+            custom_id: {
+              type: 'string',
+              description: 'ID de la orden (UUID v7)',
+              example: '0190f1a0-7b2c-7d3e-8f4a-123456789abc',
+            },
+            amount: {
+              type: 'object',
+              properties: {
+                value: {
+                  type: 'string',
+                  description: 'Monto pagado',
+                  example: '1999.98',
+                },
+                currency_code: {
+                  type: 'string',
+                  description: 'Moneda del pago (ISO 4217)',
+                  example: 'USD',
+                },
+              },
+            },
+          },
+        },
+      },
+    },
   })
   @ApiNoContentResponse({ description: 'Notificación recibida y procesada' })
   async paymentNotification(@Body() body: any) {
@@ -101,12 +196,22 @@ export class PaymentsController {
 
   @Post('webhooks')
   @ApiOperation({
-    summary: 'Crear webhook de PayPal (HTTPS requerido)',
+    summary: 'Crear un webhook de PayPal',
     description:
-      'Suscribe la aplicación a eventos de pago de PayPal. Se registra automáticamente el endpoint de notificaciones.',
+      'Suscribe la aplicación al evento PAYMENT.CAPTURE.COMPLETED en PayPal y registra automáticamente el endpoint de notificaciones (BASE_URL/payments/payment-notification, requiere HTTPS público). Requiere JWT.',
   })
-  @ApiCreatedResponse({ description: 'Webhook creado exitosamente' })
-  @ApiUnauthorizedResponse({ description: 'Invalid token' })
+  @ApiCreatedResponse({
+    description: 'Webhook creado exitosamente',
+    type: CreateWebhookResponseDto,
+  })
+  @ApiUnauthorizedResponse({
+    description: 'Token inválido o ausente',
+    type: ErrorResponseDto,
+  })
+  @ApiInternalServerErrorResponse({
+    description: 'Error al comunicarse con PayPal',
+    type: ErrorResponseDto,
+  })
   @ApiBearerAuth()
   async createWebhook() {
     try {
@@ -122,10 +227,20 @@ export class PaymentsController {
   @ApiOperation({
     summary: 'Listar webhooks',
     description:
-      'Obtiene todos los webhooks registrados en la cuenta de PayPal.',
+      'Obtiene todos los webhooks registrados en la cuenta de PayPal. Requiere JWT.',
   })
-  @ApiOkResponse({ description: 'Lista de webhooks' })
-  @ApiUnauthorizedResponse({ description: 'Invalid token' })
+  @ApiOkResponse({
+    description: 'Lista de webhooks registrados en PayPal',
+    type: WebhookListResponseDto,
+  })
+  @ApiUnauthorizedResponse({
+    description: 'Token inválido o ausente',
+    type: ErrorResponseDto,
+  })
+  @ApiInternalServerErrorResponse({
+    description: 'Error al comunicarse con PayPal',
+    type: ErrorResponseDto,
+  })
   @ApiBearerAuth()
   async getWebhooks() {
     try {
@@ -137,12 +252,31 @@ export class PaymentsController {
 
   @Delete('webhooks/:id')
   @ApiOperation({
-    summary: 'Eliminar webhook',
+    summary: 'Eliminar un webhook',
     description:
-      'Elimina un webhook específico registrado en PayPal. El ID debe ser válido.',
+      'Elimina un webhook específico registrado en PayPal. Requiere JWT.',
   })
-  @ApiOkResponse({ description: 'Webhook eliminado exitosamente' })
-  @ApiUnauthorizedResponse({ description: 'Invalid token' })
+  @ApiParam({
+    name: 'id',
+    description: 'ID del webhook en PayPal (formato WH-...)',
+    example: 'WH-2WR32451HC0233532-67976317FL4543714',
+  })
+  @ApiOkResponse({
+    description: 'Webhook eliminado exitosamente',
+    type: DeleteWebhookResponseDto,
+  })
+  @ApiUnauthorizedResponse({
+    description: 'Token inválido o ausente',
+    type: ErrorResponseDto,
+  })
+  @ApiNotFoundResponse({
+    description: 'Webhook no encontrado',
+    type: ErrorResponseDto,
+  })
+  @ApiInternalServerErrorResponse({
+    description: 'Error al comunicarse con PayPal',
+    type: ErrorResponseDto,
+  })
   @ApiBearerAuth()
   async deleteWebhook(@Param('id') id: string) {
     try {
