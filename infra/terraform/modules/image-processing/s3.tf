@@ -92,3 +92,39 @@ resource "aws_s3_bucket_policy" "uploads" {
 
   depends_on = [aws_s3_bucket_public_access_block.uploads]
 }
+
+# Solo los originales de avatares disparan el procesamiento. Los WebP que
+# escribe la Lambda no vuelven a encolarse porque no terminan en -original.*.
+resource "aws_s3_bucket_notification" "uploads" {
+  bucket = aws_s3_bucket.uploads.id
+
+  queue {
+    queue_arn     = aws_sqs_queue.image_processing.arn
+    events        = ["s3:ObjectCreated:*"]
+    filter_prefix = "users/"
+    filter_suffix = "-original.jpg"
+  }
+
+  queue {
+    queue_arn     = aws_sqs_queue.image_processing.arn
+    events        = ["s3:ObjectCreated:*"]
+    filter_prefix = "users/"
+    filter_suffix = "-original.jpeg"
+  }
+
+  queue {
+    queue_arn     = aws_sqs_queue.image_processing.arn
+    events        = ["s3:ObjectCreated:*"]
+    filter_prefix = "users/"
+    filter_suffix = "-original.png"
+  }
+
+  queue {
+    queue_arn     = aws_sqs_queue.image_processing.arn
+    events        = ["s3:ObjectCreated:*"]
+    filter_prefix = "users/"
+    filter_suffix = "-original.webp"
+  }
+
+  depends_on = [aws_sqs_queue_policy.allow_s3_events]
+}

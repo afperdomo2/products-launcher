@@ -13,3 +13,22 @@ repository   = "afperdomo2/products-launcher"
 
 # Origen exacto de la SPA local (esquema + host + puerto, sin path ni "/" final).
 allowed_origins = ["http://localhost:3010"]
+
+# [obligatoria] URL pública del backend/gateway local accesible desde AWS (en dev,
+# el túnel de cloudflared/ngrok), SIN /api al final. La Lambda añade
+# /api/internal/avatars/{id}/processed. Si cambia la URL del túnel, actualizala
+# y volvé a correr tf-plan-dev + tf-apply-dev.
+backend_api_url = "https://mi-tunel.trycloudflare.com"
+
+# [obligatoria, sensible] Igual a INTERNAL_API_KEY del .env local; la Lambda la
+# envía en el header X-Internal-Api-Key del callback.
+internal_api_key = "dev-internal-api-key"
+
+# Calidad WebP 1-100 (más = más peso y CPU).
+webp_quality = 80
+
+# Emails que reciben las alarmas (dato personal: no versionar). Lista vacía en dev.
+alarm_emails = []
+
+# Retención de logs en CloudWatch (días).
+log_retention_days = 14

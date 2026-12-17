@@ -1,0 +1,3 @@
+# Dependencias y zip generados por Terraform para empaquetar la Lambda
+lambda/node_modules/
+lambda_function_payload.zip

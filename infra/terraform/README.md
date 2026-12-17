@@ -9,7 +9,7 @@ región).
 infra/terraform/
 ├── bootstrap/state/          # Bucket S3 del state remoto (se ejecuta una vez)
 ├── modules/
-│   └── image-processing/     # Bucket S3 de uploads + (fases siguientes) SQS/Lambda WebP
+│   └── image-processing/     # S3 uploads + SQS/DLQ + Lambda WebP + IAM + alarmas
 └── environments/
     └── dev/                  # Root module independiente con su propio state
 ```
@@ -106,7 +106,9 @@ aplicar en la cuenta equivocada.
 
 - **Fase 1:** bootstrap del state remoto, root `environments/dev` con provider y tags, comandos de
   Makefile y documentación.
-- **Fase 2 (actual):** bucket S3 de uploads en `modules/image-processing` con CORS y lectura
-  pública acotada a `users/*`; outputs `bucket_name`, `bucket_arn` y `bucket_url` en dev.
-- **Fase 3:** SQS + DLQ + Lambda de procesamiento de imágenes.
-- **Fase 4+:** backend, frontend y cierre.
+- **Fase 2:** bucket S3 de uploads en `modules/image-processing` con CORS y lectura pública
+  acotada a `users/*`; outputs `bucket_name`, `bucket_arn` y `bucket_url` en dev.
+- **Fase 3 (actual):** cola SQS + DLQ, notificación S3 de originales `users/*-original.*`,
+  Lambda Node.js 22 ARM64 con `sharp` que genera WebP 256×256, callback al backend con
+  `X-Internal-Api-Key`, IAM acotado, log group/métricas y alarmas/SNS.
+- **Fase 4+:** backend (presigned + callback), frontend y cierre.

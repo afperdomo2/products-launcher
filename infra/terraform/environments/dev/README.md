@@ -27,9 +27,22 @@ de uploads (`afperdomocorp-products-launcher-dev-uploads`), CORS para `http://lo
 lectura pública acotada a `users/*` y deny TLS. `products/*` queda reservado para las fotos de
 productos; la policy se ampliará cuando exista ese flujo.
 
+**Fase 3 (actual):** procesamiento de avatares:
+
+- SQS principal + DLQ, notificación S3 de originales en `users/*` (`-original.jpg`, `.jpeg`,
+  `.png`, `.webp`);
+- Lambda `products-launcher-dev-image-processor` (Node.js 22, ARM64, 1024 MB, timeout 60 s) con
+  `sharp` que genera `users/{userId}/img-{imageId}-avatar.webp` (256×256, calidad `webp_quality`)
+  y llama al callback del backend;
+- rol IAM acotado a `users/*`, cola y logs; log group, metric filters y 4 alarmas (DLQ, errores,
+  duración p95 y backlog); topic SNS solo si `alarm_emails` no está vacío;
+- `backend_api_url` apunta al túnel local (sin `/api`) y `internal_api_key` debe coincidir con
+  `INTERNAL_API_KEY` del gateway. En dev el callback completo se prueba cuando el backend expone
+  `PATCH /api/internal/avatars/{avatarId}/processed` (Fase 4).
+
 **Fases siguientes:**
 
-- SQS + DLQ + Lambda de procesamiento WebP y alarmas.
+- Backend (auth-ms/gateway, presigned + callback) y frontend con TanStack Query.
 
 ## Variables
 
@@ -43,6 +56,11 @@ productos; la policy se ampliará cuando exista ese flujo.
 | `owner` | No | `afperdomo2` | Owner para tags |
 | `repository` | No | `afperdomo2/products-launcher` | Repositorio para tags |
 | `allowed_origins` | No | `["http://localhost:3010"]` | Orígenes CORS del navegador para subir a S3 |
+| `backend_api_url` | Sí | — | URL pública del gateway local (túnel), sin `/api` |
+| `internal_api_key` | Sí (sensible) | — | Secreto compartido con el backend para `X-Internal-Api-Key` |
+| `webp_quality` | No | `80` | Calidad WebP 1-100 |
+| `alarm_emails` | No | `[]` | Emails del topic SNS de alarmas (vacío = sin topic) |
+| `log_retention_days` | No | `14` | Retención de logs CloudWatch de la Lambda |
 
 `terraform.tfvars` está ignorado por git. Partir del ejemplo:
 
@@ -63,7 +81,10 @@ make tf-output-dev
 ```
 
 El `apply` aplica exactamente el plan guardado por `tf-plan-dev`; si no existe `dev.tfplan`, falla.
-`tf-destroy-dev` exige `CONFIRM=dev`.
+`tf-destroy-dev` exige `CONFIRM=dev`. El primer `apply` de la Fase 3 ejecuta `npm install` dentro
+de `modules/image-processing/lambda/` para empaquetar `sharp` para Linux ARM64 (requiere `npm` y
+red). El callback completo de la Lambda necesita el túnel activo apuntando al gateway local y que
+`backend_api_url` en `terraform.tfvars` tenga esa URL; la Fase 4 agrega el endpoint del backend.
 
 ## Relacionado
 
