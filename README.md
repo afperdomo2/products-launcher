@@ -1,9 +1,8 @@
 # 🚀 Products Launcher
 
-<!-- CI conectado al workflow Backend CI. La cobertura se sube como artifact;
-     si se publica en Codecov/Coveralls, reemplazar el badge estático. -->
+<!-- CI y cobertura conectados a GitHub Actions y Codecov (OIDC, rama main). -->
 [![CI](https://github.com/afperdomo2/products-launcher/actions/workflows/backend-ci.yml/badge.svg)](https://github.com/afperdomo2/products-launcher/actions/workflows/backend-ci.yml)
-![Cobertura](https://img.shields.io/badge/cobertura-artifact-lightgrey)
+[![Cobertura backend](https://codecov.io/gh/afperdomo2/products-launcher/graph/badge.svg?flag=backend&precision=1)](https://app.codecov.io/gh/afperdomo2/products-launcher)
 ![Licencia](https://img.shields.io/badge/licencia-PolyForm%20Noncommercial%201.0.0-blue)
 ![Node.js](https://img.shields.io/badge/node-20.14.0-5FA04E?logo=nodedotjs&logoColor=white)
 ![pnpm](https://img.shields.io/badge/pnpm-10.30.3-F69220?logo=pnpm&logoColor=white)
@@ -228,13 +227,19 @@ make format                     # Prettier sobre apps/ y libs/
 make frontend-lint
 make frontend-format
 make test                       # Jest (tests unitarios de apps y libs)
-make test-cov                   # Jest con cobertura (genera ./coverage)
+make test-cov                   # Jest con cobertura + umbral (genera ./coverage)
 ```
 
 Los tests unitarios usan mocks y `test/setup-env.js`, así que no necesitan `.env`, NATS ni
-PostgreSQL. El workflow `.github/workflows/backend-ci.yml` instala dependencias, genera los clients
-de Prisma y ejecuta `jest --ci --coverage` en PRs a `main` y al integrar cambios de backend a `main`;
-el reporte de cobertura queda como artifact `backend-coverage`.
+PostgreSQL. `jest.config.js` exige un umbral global de cobertura (**95% statements/lines, 90%
+branches/functions**); `make test-cov` y el CI fallan si no se alcanza. El reporte HTML local queda
+en `coverage/lcov-report/index.html`.
+
+El workflow `.github/workflows/backend-ci.yml` instala dependencias, genera los clients de Prisma y
+ejecuta `jest --ci --coverage` en PRs a `main` y al integrar cambios de backend a `main`. La cobertura
+se publica en [Codecov](https://app.codecov.io/gh/afperdomo2/products-launcher) con OIDC (sin
+secretos, flag `backend`) y también queda como artifact `backend-coverage`; el badge del README
+refleja la rama `main`.
 
 `pnpm build` sin sufijo solo compila `client-gateway`; usá `pnpm build:<app>`
 (`client-gateway | auth-ms | products-ms | orders-ms | payments-ms`).

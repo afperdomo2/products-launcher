@@ -1,0 +1,26 @@
+# Cobertura publicada desde GitHub Actions con OIDC (sin CODECOV_TOKEN).
+# Backend: Jest/Istanbul; umbral local en jest.config.js (95/90/90/95).
+codecov:
+  # Un solo workflow sube la cobertura del backend; no esperar a otros checks.
+  require_ci_to_pass: false
+
+coverage:
+  precision: 2
+  round: down
+  status:
+    project:
+      default:
+        # `auto`: no bajar respecto al reporte anterior de la rama por defecto.
+        target: auto
+        threshold: 1%
+    patch:
+      # Informativo: no bloquea PRs mientras no se exija en branch protection.
+      default:
+        informational: true
+
+# Sin comentario automático en cada PR; los badges y el dashboard bastan.
+comment: false
+
+flags:
+  backend:
+    carryforward: true

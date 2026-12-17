@@ -222,7 +222,7 @@ test: ## Ejecuta todos los tests unitarios
 test-watch: ## Ejecuta los tests en modo watch
 	$(PNPM) test:watch
 
-test-cov: ## Ejecuta los tests generando reporte de cobertura
+test-cov: ## Ejecuta los tests generando cobertura y valida el umbral
 	$(PNPM) test:cov
 
 test-file: ## Ejecuta un test puntual (usar: make test-file FILE=ruta/archivo.spec.ts)

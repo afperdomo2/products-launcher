@@ -38,12 +38,14 @@ sesión por cookie tiene defaults y variables opcionales (`SESSION_TTL_DAYS`, `S
    make build            # compila los 5 microservicios (o make build-<app>)
    make frontend-build   # vue-tsc && vite build
    make test             # Jest (tests unitarios con mocks; no requieren infra)
+   make test-cov         # Jest + cobertura + umbral (falla si baja de 95/90/90/95)
    ```
 
    También podés usar `pnpm lint`, `pnpm format`, `pnpm build:<app>` y `pnpm test -- <ruta.spec.ts>`.
 4. Abrí el Pull Request contra `main` y borrá la rama después del merge. El workflow
-   `Backend CI` (`.github/workflows/backend-ci.yml`) ejecuta los tests unitarios al abrir/actualizar el
-   PR y al integrar cambios de backend a `main`.
+   `Backend CI` (`.github/workflows/backend-ci.yml`) ejecuta los tests unitarios con cobertura
+   (falla si no se cumple el umbral de `jest.config.js`) al abrir/actualizar el PR y al integrar
+   cambios de backend a `main`; publica la cobertura en Codecov con OIDC.
 
 ## Commits y código
 
