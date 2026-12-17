@@ -33,6 +33,7 @@ export function useCatalogProductsQuery(limit = 12) {
 export function useAdminProductsQuery(
   page: MaybeRefOrGetter<number>,
   limit = 10,
+  enabled?: MaybeRefOrGetter<boolean>,
 ) {
   return useQuery(() => {
     const currentPage = toValue(page);
@@ -40,6 +41,7 @@ export function useAdminProductsQuery(
       queryKey: productKeys.adminList(currentPage, limit),
       queryFn: () => productsApi.adminList(currentPage, limit),
       placeholderData: keepPreviousData,
+      enabled: enabled === undefined || toValue(enabled),
     };
   });
 }

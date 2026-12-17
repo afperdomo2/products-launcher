@@ -21,7 +21,9 @@ api.interceptors.response.use(
     if (error.response?.status === 401) {
       localStorage.removeItem('token');
       const currentPath =
-        window.location.pathname + window.location.search + window.location.hash;
+        window.location.pathname +
+        window.location.search +
+        window.location.hash;
       const isAuthPage = ['/login', '/register', '/setup'].some((path) =>
         window.location.pathname.startsWith(path),
       );
@@ -39,6 +41,12 @@ api.interceptors.response.use(
       } else if (messages) {
         toast.error(messages);
       }
+    }
+
+    if (error.response?.status === 403) {
+      const message = error.response?.data?.message;
+      const formatted = Array.isArray(message) ? message.join('. ') : message;
+      toast.error(formatted || 'No tienes permisos para realizar esta acción');
     }
 
     if (error.response?.status === 404) {

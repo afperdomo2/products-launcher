@@ -3,7 +3,7 @@
     <div class="auth-card">
       <h1>Configuración inicial</h1>
       <p class="description">
-        Crea el primer usuario del sistema para comenzar.
+        Crea el primer usuario administrador para comenzar.
       </p>
       <p v-if="error" class="error">{{ error }}</p>
       <form @submit.prevent="handleSubmit">
@@ -34,7 +34,7 @@
           />
         </label>
         <button type="submit" :disabled="loading">
-          {{ loading ? 'Creando...' : 'Crear usuario' }}
+          {{ loading ? 'Creando...' : 'Crear administrador' }}
         </button>
       </form>
     </div>

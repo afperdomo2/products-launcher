@@ -61,6 +61,7 @@
           v-for="user in items"
           :key="(user as any).id"
           :user="user as any"
+          :can-delete="(user as any).id !== currentUser?.id"
           @edit="editModal.openWith"
           @delete="handleDelete"
         />
@@ -106,8 +107,13 @@ const page = ref(1);
 const toast = useToast();
 const queryClient = useQueryClient();
 
-const { data, isPending, isError, error, refetch } = useUsersQuery(page, 10);
 const { data: currentUser } = useMeQuery();
+const isAdmin = computed(() => currentUser.value?.role === 'ADMIN');
+const { data, isPending, isError, error, refetch } = useUsersQuery(
+  page,
+  10,
+  isAdmin,
+);
 const users = computed(() => data.value?.data ?? []);
 const meta = computed(() => data.value?.meta ?? null);
 const errorMessage = computed(() =>
@@ -195,6 +201,10 @@ function handleUpdate(data: UserFormPayload) {
 }
 
 function handleDelete(user: User) {
+  if (currentUser.value?.id === user.id) {
+    toast.error('No puedes eliminar tu propia cuenta');
+    return;
+  }
   if (
     confirm(
       `¿Estás seguro de eliminar a "${user.name}"? Esta acción no se puede deshacer.`,

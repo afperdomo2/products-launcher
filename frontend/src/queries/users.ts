@@ -15,13 +15,18 @@ export const userKeys = {
     [...userKeys.lists(), { page, limit }] as const,
 };
 
-export function useUsersQuery(page: MaybeRefOrGetter<number>, limit = 10) {
+export function useUsersQuery(
+  page: MaybeRefOrGetter<number>,
+  limit = 10,
+  enabled?: MaybeRefOrGetter<boolean>,
+) {
   return useQuery(() => {
     const currentPage = toValue(page);
     return {
       queryKey: userKeys.list(currentPage, limit),
       queryFn: () => usersApi.list(currentPage, limit),
       placeholderData: keepPreviousData,
+      enabled: enabled === undefined || toValue(enabled),
     };
   });
 }

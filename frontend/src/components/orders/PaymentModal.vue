@@ -69,6 +69,8 @@ import {
 import BaseModal from '@/components/ui/BaseModal.vue';
 import BaseButton from '@/components/ui/BaseButton.vue';
 import { usePayOrderMutation } from '@/queries/payments';
+import { useMeQuery } from '@/queries/auth';
+import { useToast } from '@/composables/useToast';
 import { getApiErrorMessage } from '@/api/errors';
 
 const props = defineProps<{
@@ -87,6 +89,9 @@ const {
   error,
   reset,
 } = usePayOrderMutation();
+const { data: currentUser } = useMeQuery();
+const isCustomer = computed(() => currentUser.value?.role === 'CUSTOMER');
+const toast = useToast();
 const redirecting = ref(false);
 
 const paymentError = computed(() =>
@@ -116,6 +121,10 @@ function handleClose() {
 
 function handlePayWithPayPal() {
   if (!props.order) return;
+  if (!isCustomer.value) {
+    toast.error('Solo los clientes pueden realizar pagos');
+    return;
+  }
 
   payOrder(props.order, {
     onSuccess: (url) => {

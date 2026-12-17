@@ -26,7 +26,13 @@
         </template>
         Editar
       </BaseButton>
-      <BaseButton variant="danger" size="sm" @click="$emit('delete', user)">
+      <BaseButton
+        variant="danger"
+        size="sm"
+        :disabled="!canDelete"
+        :title="canDelete ? undefined : 'No puedes eliminar tu propia cuenta'"
+        @click="$emit('delete', user)"
+      >
         <template #icon>
           <IconTrash />
         </template>
@@ -42,9 +48,13 @@ import BaseBadge from '@/components/ui/BaseBadge.vue';
 import BaseButton from '@/components/ui/BaseButton.vue';
 import { IconPencil, IconTrash } from '@tabler/icons-vue';
 
-defineProps<{
-  user: User;
-}>();
+withDefaults(
+  defineProps<{
+    user: User;
+    canDelete?: boolean;
+  }>(),
+  { canDelete: true },
+);
 
 defineEmits<{
   edit: [user: User];

@@ -91,6 +91,7 @@ import {
   useUpdateProductMutation,
 } from '@/queries/products';
 import { getApiErrorMessage } from '@/api/errors';
+import { useMeQuery } from '@/queries/auth';
 import { useModal } from '@/composables/useModal';
 import { useToast } from '@/composables/useToast';
 import type { Product } from '@/types';
@@ -107,9 +108,12 @@ import { IconPlus, IconRefresh } from '@tabler/icons-vue';
 const page = ref(1);
 const toast = useToast();
 
+const { data: currentUser } = useMeQuery();
+const isAdmin = computed(() => currentUser.value?.role === 'ADMIN');
 const { data, isPending, isError, error, refetch } = useAdminProductsQuery(
   page,
   10,
+  isAdmin,
 );
 const products = computed(() => data.value?.data ?? []);
 const meta = computed(() => data.value?.meta ?? null);

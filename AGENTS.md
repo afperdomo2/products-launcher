@@ -84,19 +84,7 @@ make frontend-dev     # Vite en :3010
 ### Cuánto detalle
 
 - **Cambio pequeño** (1-2 archivos, sin UI, datos ni flujo nuevo): resumen de 3 líneas, sin diagramas.
-- **Cambio mediano o grande** (UI nueva, flujo nuevo, cambios en datos o API, 3+ archivos): presenta un plan antes de escribir código y espera mi aprobación.
-
-### Formato del plan
-
-Incluye solo las secciones que apliquen al cambio:
-
-1. **Objetivo**: qué se logra, en 2 líneas.
-2. **Interfaz** (si hay UI web, móvil o de escritorio): wireframe ASCII del antes y del después, y los estados relevantes (cargando, vacío, error).
-3. **Flujo**: diagrama ASCII del recorrido de punta a punta, según la arquitectura del proyecto (por ejemplo: pantalla → estado → servicio → API → lógica → base de datos; o evento → proceso → resultado).
-4. **Datos y contratos**: esquema de datos antes/después; endpoints o interfaces nuevas con entrada y salida.
-5. **Archivos**: tabla `archivo | qué cambia | por qué`. Explica el efecto del cambio, no solo el nombre del archivo.
-6. **Decisiones y riesgos**: si hay dos o más formas razonables, preséntalas con pros y contras y espera mi decisión. Señala qué podría romperse.
-7. **Verificación**: cómo comprobar que funciona (pruebas, pasos manuales).
+- **Cambio mediano o grande** (UI nueva, flujo nuevo, cambios en datos o API, 3+ archivos): presenta un plan antes de escribir código y espera mi aprobación. El plan debe ser en un lenguaje fácil de entender. Puedes omitir detalles y presentar lo más relevante y mejor preguntar si de pronto se necesita un nivel más alto de detalle. De modo que el plan no sea demasiado extenso, sino concreto y entendible.
 
 ### Reglas para los diagramas
 

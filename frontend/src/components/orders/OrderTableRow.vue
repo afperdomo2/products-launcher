@@ -147,10 +147,18 @@ async function handleViewDetails() {
 }
 
 function handleOpenPayment() {
+  if (!isCustomer.value) {
+    error('Solo los clientes pueden realizar pagos');
+    return;
+  }
   paymentModal.openWith(props.order);
 }
 
 function handleDeliver() {
+  if (!isAdmin.value) {
+    error('Solo los administradores pueden gestionar pedidos');
+    return;
+  }
   const confirmDeliver = window.confirm(
     '¿Estás seguro de que deseas marcar este pedido como entregado?',
   );
@@ -172,6 +180,10 @@ function handleDeliver() {
 }
 
 function handleCancel() {
+  if (!isAdmin.value) {
+    error('Solo los administradores pueden gestionar pedidos');
+    return;
+  }
   const confirmCancel = window.confirm(
     '¿Estás seguro de que deseas cancelar este pedido?',
   );
