@@ -38,7 +38,14 @@
       </form>
       <p>
         ¿Ya tienes una cuenta?
-        <router-link to="/login">Iniciar sesión</router-link>
+        <router-link
+          :to="{
+            name: 'Login',
+            query: redirectQuery ? { redirect: redirectQuery } : {},
+          }"
+        >
+          Iniciar sesión
+        </router-link>
       </p>
     </div>
   </div>
@@ -46,8 +53,9 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { useRegisterMutation } from '@/queries/auth';
+import { safeRedirect } from '@/router/redirect';
 import { getApiErrorMessage } from '@/api/errors';
 
 const name = ref('');
@@ -55,7 +63,11 @@ const email = ref('');
 const password = ref('');
 const confirmPassword = ref('');
 const validationError = ref<string | null>(null);
+const route = useRoute();
 const router = useRouter();
+const redirectQuery = computed(() =>
+  typeof route.query.redirect === 'string' ? route.query.redirect : undefined,
+);
 
 const { mutateAsync: register, isPending, error } = useRegisterMutation();
 const apiError = computed(() =>
@@ -74,7 +86,7 @@ async function handleSubmit() {
       email: email.value,
       password: password.value,
     });
-    router.push('/products');
+    router.push(safeRedirect(route.query.redirect));
   } catch {
     // error derived from mutation
   }

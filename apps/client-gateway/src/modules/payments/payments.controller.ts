@@ -9,7 +9,6 @@ import {
   Param,
   Post,
   Query,
-  UseGuards,
 } from '@nestjs/common';
 import { ClientProxy, RpcException } from '@nestjs/microservices';
 import {
@@ -18,6 +17,7 @@ import {
   ApiBearerAuth,
   ApiBody,
   ApiCreatedResponse,
+  ApiForbiddenResponse,
   ApiInternalServerErrorResponse,
   ApiNoContentResponse,
   ApiNotFoundResponse,
@@ -33,8 +33,8 @@ import { firstValueFrom } from 'rxjs';
 
 import { ErrorResponseDto } from 'src/common/dto/error-response.dto';
 import { Services } from 'src/enums';
-import { Public } from '../auth/decorators';
-import { JwtAuthGuard } from '../auth/guards';
+import { Role } from '@app/common';
+import { Public, Roles } from '../auth/decorators';
 import { CreateOrderDto } from './dto/create-order.dto';
 import {
   CompletePaymentOrderResponseDto,
@@ -46,17 +46,18 @@ import {
 
 @Controller('payments')
 @ApiTags('Pagos')
-@UseGuards(JwtAuthGuard)
 export class PaymentsController {
   constructor(
     @Inject(Services.NATS_SERVICE) private readonly client: ClientProxy,
   ) {}
 
+  @Roles(Role.CUSTOMER)
   @Post('create-order')
+  @ApiBearerAuth()
   @ApiOperation({
-    summary: 'Crear una orden de pago en PayPal',
+    summary: 'Crear una orden de pago en PayPal 👤',
     description:
-      'Crea una nueva orden de pago en PayPal con los ítems especificados y devuelve la URL para que el usuario complete el pago. Requiere JWT.',
+      'Crea una nueva orden de pago en PayPal con los ítems especificados y devuelve la URL para que el usuario complete el pago. Solo clientes.',
   })
   @ApiCreatedResponse({
     description: 'Orden de pago creada exitosamente',
@@ -70,11 +71,14 @@ export class PaymentsController {
     description: 'Token inválido o ausente',
     type: ErrorResponseDto,
   })
+  @ApiForbiddenResponse({
+    description: 'El usuario no tiene rol CUSTOMER',
+    type: ErrorResponseDto,
+  })
   @ApiBadGatewayResponse({
     description: 'Error al comunicarse con PayPal',
     type: ErrorResponseDto,
   })
-  @ApiBearerAuth()
   async createOrder(@Body() createOrder: CreateOrderDto) {
     try {
       return await firstValueFrom(
@@ -194,11 +198,13 @@ export class PaymentsController {
     }
   }
 
+  @Roles(Role.ADMIN)
   @Post('webhooks')
+  @ApiBearerAuth()
   @ApiOperation({
-    summary: 'Crear un webhook de PayPal',
+    summary: 'Crear un webhook de PayPal 🔒',
     description:
-      'Suscribe la aplicación al evento PAYMENT.CAPTURE.COMPLETED en PayPal y registra automáticamente el endpoint de notificaciones (BASE_URL/payments/payment-notification, requiere HTTPS público). Requiere JWT.',
+      'Suscribe la aplicación al evento PAYMENT.CAPTURE.COMPLETED en PayPal y registra automáticamente el endpoint de notificaciones (BASE_URL/payments/payment-notification, requiere HTTPS público). Solo administradores.',
   })
   @ApiCreatedResponse({
     description: 'Webhook creado exitosamente',
@@ -208,11 +214,14 @@ export class PaymentsController {
     description: 'Token inválido o ausente',
     type: ErrorResponseDto,
   })
+  @ApiForbiddenResponse({
+    description: 'El usuario no tiene rol ADMIN',
+    type: ErrorResponseDto,
+  })
   @ApiInternalServerErrorResponse({
     description: 'Error al comunicarse con PayPal',
     type: ErrorResponseDto,
   })
-  @ApiBearerAuth()
   async createWebhook() {
     try {
       return await firstValueFrom(
@@ -223,11 +232,13 @@ export class PaymentsController {
     }
   }
 
+  @Roles(Role.ADMIN)
   @Get('webhooks')
+  @ApiBearerAuth()
   @ApiOperation({
-    summary: 'Listar webhooks',
+    summary: 'Listar webhooks 🔒',
     description:
-      'Obtiene todos los webhooks registrados en la cuenta de PayPal. Requiere JWT.',
+      'Obtiene todos los webhooks registrados en la cuenta de PayPal. Solo administradores.',
   })
   @ApiOkResponse({
     description: 'Lista de webhooks registrados en PayPal',
@@ -237,11 +248,14 @@ export class PaymentsController {
     description: 'Token inválido o ausente',
     type: ErrorResponseDto,
   })
+  @ApiForbiddenResponse({
+    description: 'El usuario no tiene rol ADMIN',
+    type: ErrorResponseDto,
+  })
   @ApiInternalServerErrorResponse({
     description: 'Error al comunicarse con PayPal',
     type: ErrorResponseDto,
   })
-  @ApiBearerAuth()
   async getWebhooks() {
     try {
       return await firstValueFrom(this.client.send('payments.getWebhooks', {}));
@@ -250,11 +264,13 @@ export class PaymentsController {
     }
   }
 
+  @Roles(Role.ADMIN)
   @Delete('webhooks/:id')
+  @ApiBearerAuth()
   @ApiOperation({
-    summary: 'Eliminar un webhook',
+    summary: 'Eliminar un webhook 🔒',
     description:
-      'Elimina un webhook específico registrado en PayPal. Requiere JWT.',
+      'Elimina un webhook específico registrado en PayPal. Solo administradores.',
   })
   @ApiParam({
     name: 'id',
@@ -269,6 +285,10 @@ export class PaymentsController {
     description: 'Token inválido o ausente',
     type: ErrorResponseDto,
   })
+  @ApiForbiddenResponse({
+    description: 'El usuario no tiene rol ADMIN',
+    type: ErrorResponseDto,
+  })
   @ApiNotFoundResponse({
     description: 'Webhook no encontrado',
     type: ErrorResponseDto,
@@ -277,7 +297,6 @@ export class PaymentsController {
     description: 'Error al comunicarse con PayPal',
     type: ErrorResponseDto,
   })
-  @ApiBearerAuth()
   async deleteWebhook(@Param('id') id: string) {
     try {
       return await firstValueFrom(

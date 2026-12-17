@@ -1,7 +1,10 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { Role } from '@app/common';
 import {
   IsEmail,
+  IsEnum,
   IsNotEmpty,
+  IsOptional,
   IsString,
   IsStrongPassword,
 } from 'class-validator';
@@ -44,4 +47,16 @@ export class CreateUserDto {
     },
   )
   readonly password: string;
+
+  @ApiProperty({
+    description: 'Rol del usuario',
+    enum: Role,
+    default: Role.CUSTOMER,
+    required: false,
+  })
+  @IsOptional()
+  @IsEnum(Role, {
+    message: `El rol debe ser uno de: ${Object.values(Role).join(', ')}`,
+  })
+  readonly role?: Role;
 }

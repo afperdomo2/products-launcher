@@ -1,6 +1,9 @@
+import { Role } from '@app/common';
 import {
   IsEmail,
+  IsEnum,
   IsNotEmpty,
+  IsOptional,
   IsString,
   IsStrongPassword,
 } from 'class-validator';
@@ -30,4 +33,10 @@ export class CreateUserDto {
     },
   )
   readonly password: string;
+
+  @IsOptional()
+  @IsEnum(Role, {
+    message: `El rol debe ser uno de: ${Object.values(Role).join(', ')}`,
+  })
+  readonly role?: Role;
 }

@@ -1,6 +1,7 @@
 import { Controller } from '@nestjs/common';
 import { MessagePattern, Payload } from '@nestjs/microservices';
 
+import { Role } from '@app/common';
 import { AuthService } from './auth.service';
 import {
   ChangePasswordDto,
@@ -20,7 +21,7 @@ export class AuthController {
 
   @MessagePattern('auth.setup')
   setupUser(@Payload() registerUser: RegisterUserDto) {
-    return this.authService.registerUser(registerUser, true);
+    return this.authService.registerUser(registerUser, Role.ADMIN);
   }
 
   @MessagePattern('auth.hasSystemUser')

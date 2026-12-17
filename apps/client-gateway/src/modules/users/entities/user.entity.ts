@@ -1,6 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 
 import { PaginationMetaDto } from 'src/common/dto/pagination-meta.dto';
+import { Role } from '@app/common';
 
 export class UserResponseDto {
   @ApiProperty({
@@ -22,10 +23,11 @@ export class UserResponseDto {
   email: string;
 
   @ApiProperty({
-    description: 'Indica si el usuario es el administrador del sistema',
-    example: false,
+    description: 'Rol del usuario',
+    enum: Role,
+    example: Role.CUSTOMER,
   })
-  isSystemUser: boolean;
+  role: Role;
 
   @ApiProperty({
     description: 'Fecha de creación del usuario',

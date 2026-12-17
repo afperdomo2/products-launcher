@@ -12,6 +12,11 @@ export const productsApi = {
       .get('/products', { params: { page, limit } })
       .then((r) => r.data);
   },
+  adminList(page = 1, limit = 10): Promise<PaginatedResponse<Product>> {
+    return api
+      .get('/products/admin', { params: { page, limit } })
+      .then((r) => r.data);
+  },
   get(id: string): Promise<Product> {
     return api.get(`/products/${id}`).then((r) => r.data);
   },

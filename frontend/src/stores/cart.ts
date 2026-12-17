@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import { ref, computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import type { Product } from '@/types';
 
 export interface CartItem {
@@ -7,9 +7,34 @@ export interface CartItem {
   quantity: number;
 }
 
+const STORAGE_KEY = 'cart_items';
+
+function loadCart(): CartItem[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 export const useCartStore = defineStore('cart', () => {
-  const items = ref<CartItem[]>([]);
+  const items = ref<CartItem[]>(loadCart());
   const isOpen = ref(false);
+
+  watch(
+    items,
+    (value) => {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(value));
+      } catch {
+        // almacenamiento no disponible
+      }
+    },
+    { deep: true },
+  );
 
   const totalItems = computed(() =>
     items.value.reduce((sum, item) => sum + item.quantity, 0),

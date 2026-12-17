@@ -42,9 +42,13 @@
           v-for="product in products"
           :key="product.id"
           :product="product"
+          :favorite="isFavorite(product.id)"
+          :show-actions="canPurchase"
+          :show-favorite="canPurchase"
           show-availability
           @add-to-cart="(product) => $emit('add-to-cart', product)"
           @buy-now="(product) => $emit('buy-now', product)"
+          @toggle-favorite="(product) => toggleFavorite(product.id)"
         />
       </div>
 
@@ -71,6 +75,8 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useCatalogProductsQuery } from '@/queries/products';
+import { useFavoriteIds } from '@/queries/favorites';
+import { useCanPurchase } from '@/composables/useCanPurchase';
 import { getApiErrorMessage } from '@/api/errors';
 import ProductCard from '@/components/products/ProductCard.vue';
 import BaseButton from '@/components/ui/BaseButton.vue';
@@ -83,6 +89,9 @@ defineEmits<{
 }>();
 
 const LIMIT = 12;
+
+const canPurchase = useCanPurchase();
+const { isFavorite, toggleFavorite } = useFavoriteIds(canPurchase);
 
 const {
   data,

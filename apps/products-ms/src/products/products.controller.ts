@@ -19,6 +19,11 @@ export class ProductsController {
     return this.productsService.findAll(pagination);
   }
 
+  @MessagePattern({ cmd: 'findAllAdmin' })
+  findAllAdmin(@Payload() pagination: PaginationDto) {
+    return this.productsService.findAllAdmin(pagination);
+  }
+
   @MessagePattern({ cmd: 'findOne' })
   findOne(@Payload('id', new ParseUUIDPipe({ version: '7' })) id: string) {
     return this.productsService.findOne(id);

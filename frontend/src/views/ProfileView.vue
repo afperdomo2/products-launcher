@@ -23,8 +23,8 @@
           <div class="profile-meta__row">
             <dt>Rol</dt>
             <dd>
-              <BaseBadge :variant="user.isSystemUser ? 'info' : 'default'">
-                {{ user.isSystemUser ? 'Administrador' : 'Usuario' }}
+              <BaseBadge :variant="user.role === 'ADMIN' ? 'info' : 'default'">
+                {{ user.role === 'ADMIN' ? 'Administrador' : 'Cliente' }}
               </BaseBadge>
             </dd>
           </div>

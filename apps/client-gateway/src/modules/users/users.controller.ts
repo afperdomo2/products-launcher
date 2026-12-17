@@ -9,13 +9,13 @@ import {
   Patch,
   Post,
   Query,
-  UseGuards,
 } from '@nestjs/common';
 import { ClientProxy, RpcException } from '@nestjs/microservices';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
   ApiCreatedResponse,
+  ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -25,27 +25,30 @@ import {
 } from '@nestjs/swagger';
 import { catchError, firstValueFrom } from 'rxjs';
 
+import { Role } from '@app/common';
 import { ErrorResponseDto } from 'src/common/dto/error-response.dto';
 import { PaginationDto } from 'src/common/dto/pagination.dto';
 import { Services } from 'src/enums';
-import { JwtAuthGuard } from '../auth/guards';
+import { Roles, User } from '../auth/decorators';
+import { CurrentUser } from '../auth/interfaces/current-user.interface';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { UserListResponseDto, UserResponseDto } from './entities/user.entity';
 
 @Controller('users')
 @ApiTags('Usuarios')
+@ApiBearerAuth()
+@Roles(Role.ADMIN)
 export class UsersController {
   constructor(
     @Inject(Services.NATS_SERVICE) private readonly client: ClientProxy,
   ) {}
 
-  @UseGuards(JwtAuthGuard)
   @Post()
   @ApiOperation({
-    summary: 'Crear un usuario',
+    summary: 'Crear un usuario 🔒',
     description:
-      'Crea un nuevo usuario con nombre, correo electrónico y contraseña. Requiere JWT.',
+      'Crea un nuevo usuario con nombre, correo electrónico, contraseña y rol (CUSTOMER por defecto). Solo administradores.',
   })
   @ApiCreatedResponse({
     description: 'Usuario creado exitosamente',
@@ -60,17 +63,19 @@ export class UsersController {
     description: 'Token inválido o ausente',
     type: ErrorResponseDto,
   })
-  @ApiBearerAuth()
+  @ApiForbiddenResponse({
+    description: 'El usuario no tiene rol ADMIN',
+    type: ErrorResponseDto,
+  })
   async create(@Body() createUser: CreateUserDto) {
     return firstValueFrom(this.client.send('users.create', createUser));
   }
 
-  @UseGuards(JwtAuthGuard)
   @Get()
   @ApiOperation({
-    summary: 'Listar usuarios',
+    summary: 'Listar usuarios 🔒',
     description:
-      'Devuelve los usuarios de forma paginada, ordenados por fecha de creación descendente. Requiere JWT.',
+      'Devuelve los usuarios de forma paginada, ordenados por fecha de creación descendente. Solo administradores.',
   })
   @ApiOkResponse({
     description: 'Listado paginado de usuarios',
@@ -80,16 +85,19 @@ export class UsersController {
     description: 'Token inválido o ausente',
     type: ErrorResponseDto,
   })
-  @ApiBearerAuth()
+  @ApiForbiddenResponse({
+    description: 'El usuario no tiene rol ADMIN',
+    type: ErrorResponseDto,
+  })
   findAll(@Query() pagination: PaginationDto) {
     return this.client.send('users.findAll', pagination);
   }
 
-  @UseGuards(JwtAuthGuard)
   @Get(':id')
   @ApiOperation({
-    summary: 'Obtener un usuario por ID',
-    description: 'Devuelve los datos de un usuario específico. Requiere JWT.',
+    summary: 'Obtener un usuario por ID 🔒',
+    description:
+      'Devuelve los datos de un usuario específico. Solo administradores.',
   })
   @ApiParam({
     name: 'id',
@@ -104,11 +112,14 @@ export class UsersController {
     description: 'Token inválido o ausente',
     type: ErrorResponseDto,
   })
+  @ApiForbiddenResponse({
+    description: 'El usuario no tiene rol ADMIN',
+    type: ErrorResponseDto,
+  })
   @ApiNotFoundResponse({
     description: 'Usuario no encontrado',
     type: ErrorResponseDto,
   })
-  @ApiBearerAuth()
   async findOne(@Param('id', new ParseUUIDPipe({ version: '7' })) id: string) {
     try {
       return await firstValueFrom(this.client.send('users.findOne', { id }));
@@ -117,12 +128,11 @@ export class UsersController {
     }
   }
 
-  @UseGuards(JwtAuthGuard)
   @Patch(':id')
   @ApiOperation({
-    summary: 'Actualizar un usuario',
+    summary: 'Actualizar un usuario 🔒',
     description:
-      'Actualiza parcialmente los datos de un usuario (nombre y/o correo electrónico). La contraseña solo puede cambiarla el propio usuario desde su perfil. Requiere JWT.',
+      'Actualiza parcialmente los datos de un usuario (nombre, correo electrónico y/o rol). No permite quitar el rol al último administrador. Solo administradores.',
   })
   @ApiParam({
     name: 'id',
@@ -135,37 +145,42 @@ export class UsersController {
   })
   @ApiBadRequestResponse({
     description:
-      'El correo electrónico ya está registrado o los datos son inválidos',
+      'El correo electrónico ya está registrado, se intenta degradar al último administrador o los datos son inválidos',
     type: ErrorResponseDto,
   })
   @ApiUnauthorizedResponse({
     description: 'Token inválido o ausente',
     type: ErrorResponseDto,
   })
+  @ApiForbiddenResponse({
+    description: 'El usuario no tiene rol ADMIN',
+    type: ErrorResponseDto,
+  })
   @ApiNotFoundResponse({
     description: 'Usuario no encontrado',
     type: ErrorResponseDto,
   })
-  @ApiBearerAuth()
   async update(
     @Param('id', new ParseUUIDPipe({ version: '7' })) id: string,
     @Body() updateUser: UpdateUserDto,
   ) {
     try {
       return await firstValueFrom(
-        this.client.send('users.update', { id, ...updateUser }),
+        this.client.send('users.update', {
+          id,
+          ...updateUser,
+        }),
       );
     } catch (error) {
       throw new RpcException(error);
     }
   }
 
-  @UseGuards(JwtAuthGuard)
   @Delete(':id')
   @ApiOperation({
-    summary: 'Eliminar un usuario',
+    summary: 'Eliminar un usuario 🔒',
     description:
-      'Elimina un usuario de forma permanente y devuelve los datos del usuario eliminado. Requiere JWT.',
+      'Elimina un usuario de forma permanente. No permite eliminarse a sí mismo ni al último administrador. Solo administradores.',
   })
   @ApiParam({
     name: 'id',
@@ -176,20 +191,33 @@ export class UsersController {
     description: 'Usuario eliminado exitosamente',
     type: UserResponseDto,
   })
+  @ApiBadRequestResponse({
+    description:
+      'Se intenta eliminar la propia cuenta o al último administrador',
+    type: ErrorResponseDto,
+  })
   @ApiUnauthorizedResponse({
     description: 'Token inválido o ausente',
+    type: ErrorResponseDto,
+  })
+  @ApiForbiddenResponse({
+    description: 'El usuario no tiene rol ADMIN',
     type: ErrorResponseDto,
   })
   @ApiNotFoundResponse({
     description: 'Usuario no encontrado',
     type: ErrorResponseDto,
   })
-  @ApiBearerAuth()
-  remove(@Param('id', new ParseUUIDPipe({ version: '7' })) id: string) {
-    return this.client.send('users.remove', { id }).pipe(
-      catchError((err) => {
-        throw new RpcException(err);
-      }),
-    );
+  remove(
+    @User() currentUser: CurrentUser,
+    @Param('id', new ParseUUIDPipe({ version: '7' })) id: string,
+  ) {
+    return this.client
+      .send('users.remove', { id, currentUserId: currentUser.id })
+      .pipe(
+        catchError((err) => {
+          throw new RpcException(err);
+        }),
+      );
   }
 }

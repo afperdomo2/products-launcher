@@ -9,7 +9,7 @@ import { RpcException } from '@nestjs/microservices';
 import { PrismaClient, User } from '@prisma/auth-client';
 import * as bcrypt from 'bcrypt';
 
-import { PaginationDto } from '@app/common';
+import { PaginationDto, Role } from '@app/common';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 
@@ -30,7 +30,7 @@ export class UsersService
   }
 
   async create(createUser: CreateUserDto) {
-    const { email, name, password } = createUser;
+    const { email, name, password, role } = createUser;
     try {
       const existingUser = await this.user.findUnique({ where: { email } });
       if (existingUser) {
@@ -46,6 +46,7 @@ export class UsersService
           email,
           name,
           password: hashedPassword,
+          role: role ?? Role.CUSTOMER,
         },
       });
       return this.toUserResponse(user);
@@ -103,14 +104,20 @@ export class UsersService
       });
     }
 
+    if (data.role !== undefined && data.role !== user.role) {
+      await this.ensureAdminRemains(user.role, data.role);
+    }
+
     try {
       const updateData: {
         name?: string;
         email?: string;
+        role?: Role;
       } = {};
 
       if (data.name !== undefined) updateData.name = data.name;
       if (data.email !== undefined) updateData.email = data.email;
+      if (data.role !== undefined) updateData.role = data.role;
 
       const updated = await this.user.update({
         where: { id },
@@ -134,7 +141,7 @@ export class UsersService
     }
   }
 
-  async remove(id: string) {
+  async remove(id: string, currentUserId?: string) {
     const user = await this.user.findUnique({ where: { id } });
     if (!user) {
       throw new RpcException({
@@ -142,12 +149,41 @@ export class UsersService
         message: `User #${id} not found`,
       });
     }
+
+    if (currentUserId && currentUserId === id) {
+      throw new RpcException({
+        statusCode: HttpStatus.BAD_REQUEST,
+        message: 'No puedes eliminar tu propia cuenta',
+      });
+    }
+
+    if (user.role === Role.ADMIN) {
+      const adminCount = await this.user.count({ where: { role: Role.ADMIN } });
+      if (adminCount <= 1) {
+        throw new RpcException({
+          statusCode: HttpStatus.BAD_REQUEST,
+          message: 'No puedes eliminar al último administrador',
+        });
+      }
+    }
+
     const deleted = await this.user.delete({ where: { id } });
     return this.toUserResponse(deleted);
   }
 
+  private async ensureAdminRemains(from: Role, to: Role) {
+    if (from !== Role.ADMIN || to === Role.ADMIN) return;
+    const adminCount = await this.user.count({ where: { role: Role.ADMIN } });
+    if (adminCount <= 1) {
+      throw new RpcException({
+        statusCode: HttpStatus.BAD_REQUEST,
+        message: 'No puedes quitar el rol al último administrador',
+      });
+    }
+  }
+
   private toUserResponse(user: User) {
-    const { id, name, email, isSystemUser, createdAt, updatedAt } = user;
-    return { id, name, email, isSystemUser, createdAt, updatedAt };
+    const { id, name, email, role, createdAt, updatedAt } = user;
+    return { id, name, email, role, createdAt, updatedAt };
   }
 }

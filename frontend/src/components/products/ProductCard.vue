@@ -14,6 +14,28 @@
       >
         {{ product.available ? 'Disponible' : 'No disponible' }}
       </BaseBadge>
+      <button
+        v-if="showFavorite"
+        type="button"
+        class="product-card__favorite"
+        :class="{ 'product-card__favorite--active': favorite }"
+        :aria-label="favorite ? 'Quitar de favoritos' : 'Agregar a favoritos'"
+        :aria-pressed="favorite"
+        @click.stop="$emit('toggle-favorite', product)"
+      >
+        <svg
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          :fill="favorite ? 'currentColor' : 'none'"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <path
+            d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"
+          />
+        </svg>
+      </button>
     </div>
     <div class="product-card__content" @click="$emit('click', product)">
       <h3 class="product-card__name">{{ product.name }}</h3>
@@ -28,7 +50,7 @@
         </p>
       </div>
     </div>
-    <div class="product-card__actions">
+    <div v-if="showActions" class="product-card__actions">
       <BaseButton
         variant="secondary"
         size="sm"
@@ -68,15 +90,22 @@ import type { Product } from '@/types';
 import BaseBadge from '@/components/ui/BaseBadge.vue';
 import BaseButton from '@/components/ui/BaseButton.vue';
 
-defineProps<{
-  product: Product;
-  showAvailability?: boolean;
-}>();
+withDefaults(
+  defineProps<{
+    product: Product;
+    showAvailability?: boolean;
+    favorite?: boolean;
+    showActions?: boolean;
+    showFavorite?: boolean;
+  }>(),
+  { showActions: true, showFavorite: true },
+);
 
 defineEmits<{
   click: [product: Product];
   'add-to-cart': [product: Product];
   'buy-now': [product: Product];
+  'toggle-favorite': [product: Product];
 }>();
 
 function formatPrice(price: number): string {
@@ -131,6 +160,36 @@ function formatPrice(price: number): string {
   position: absolute;
   top: 0.75rem;
   right: 0.75rem;
+}
+
+.product-card__favorite {
+  position: absolute;
+  top: 0.75rem;
+  left: 0.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: none;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #64748b;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.15);
+  transition:
+    color 0.15s ease,
+    transform 0.15s ease;
+}
+
+.product-card__favorite:hover {
+  color: #ef4444;
+  transform: scale(1.05);
+}
+
+.product-card__favorite--active {
+  color: #ef4444;
 }
 
 .product-card__content {

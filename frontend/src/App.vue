@@ -1,25 +1,22 @@
 <template>
   <div id="app">
     <ToastContainer />
-    <AppNavbar
-      v-if="authStore.isAuthenticated()"
-      :user="user"
-      @logout="handleLogout"
-    />
+    <AppNavbar v-if="showNavbar" :user="user" @logout="handleLogout" />
     <router-view @add-to-cart="handleAddToCart" @buy-now="handleBuyNow" />
-    <CartSidebar @checkout="handleCheckout" />
-    <ConfirmOrderModal v-model="showConfirmModal" />
+    <CartSidebar v-if="canPurchase" @checkout="handleCheckout" />
+    <ConfirmOrderModal v-if="canPurchase" v-model="showConfirmModal" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useQueryClient } from '@tanstack/vue-query';
+import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
 import { useCartStore } from '@/stores/cart';
 import { useMeQuery } from '@/queries/auth';
-import { useRouter } from 'vue-router';
 import { useToast } from '@/composables/useToast';
+import { useCanPurchase } from '@/composables/useCanPurchase';
 import { useInstallPrompt } from '@/composables/useInstallPrompt';
 import AppNavbar from '@/components/common/AppNavbar.vue';
 import ToastContainer from '@/components/ui/ToastContainer.vue';
@@ -30,15 +27,30 @@ import type { Product } from '@/types';
 const authStore = useAuthStore();
 const cartStore = useCartStore();
 const queryClient = useQueryClient();
-const { data: user } = useMeQuery();
+const route = useRoute();
 const router = useRouter();
 const toast = useToast();
+const { data: user } = useMeQuery();
+const canPurchase = useCanPurchase();
 
 // Registra los listeners de instalación al arrancar la app, antes de que el
 // navbar (que muestra el botón) se monte.
 useInstallPrompt();
 
 const showConfirmModal = ref(false);
+
+watch(canPurchase, (allowed) => {
+  if (!allowed) {
+    showConfirmModal.value = false;
+    cartStore.closeCart();
+  }
+});
+
+// Las páginas de autenticación se muestran sin navbar para conservar su
+// diseño centrado; el resto (incluido el catálogo público) sí lo muestra.
+const showNavbar = computed(
+  () => !['Login', 'Register', 'Setup'].includes(String(route.name)),
+);
 
 function handleLogout() {
   authStore.logout();
@@ -47,8 +59,8 @@ function handleLogout() {
 }
 
 function handleAddToCart(product: Product) {
-  if (!authStore.isAuthenticated()) {
-    router.push('/login');
+  if (!canPurchase.value) {
+    toast.error('Solo los clientes pueden realizar compras');
     return;
   }
   const result = cartStore.addItem(product);
@@ -61,8 +73,8 @@ function handleAddToCart(product: Product) {
 }
 
 function handleBuyNow(product: Product) {
-  if (!authStore.isAuthenticated()) {
-    router.push('/login');
+  if (!canPurchase.value) {
+    toast.error('Solo los clientes pueden realizar compras');
     return;
   }
   const result = cartStore.addItem(product);
@@ -74,6 +86,10 @@ function handleBuyNow(product: Product) {
 }
 
 function handleCheckout() {
+  if (!canPurchase.value) {
+    cartStore.closeCart();
+    return;
+  }
   cartStore.closeCart();
   showConfirmModal.value = true;
 }

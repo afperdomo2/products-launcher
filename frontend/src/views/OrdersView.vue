@@ -1,6 +1,6 @@
 <template>
   <div class="page">
-    <PageHeader title="Pedidos" subtitle="Gestiona los pedidos de tus clientes">
+    <PageHeader title="Pedidos" :subtitle="subtitle">
       <template #actions>
         <div class="page-header__actions">
           <BaseButton
@@ -59,11 +59,19 @@ import BaseTable from '@/components/ui/BaseTable.vue';
 import { useFilters } from '@/composables/useFilters';
 import { usePagination } from '@/composables/usePagination';
 import { useOrdersQuery } from '@/queries/orders';
+import { useMeQuery } from '@/queries/auth';
 import { getApiErrorMessage } from '@/api/errors';
 import type { OrderStatus } from '@/types';
 import { IconRefresh } from '@tabler/icons-vue';
 
 const pagination = usePagination(1, 10);
+
+const { data: currentUser } = useMeQuery();
+const subtitle = computed(() =>
+  currentUser.value?.role === 'ADMIN'
+    ? 'Gestiona los pedidos de tus clientes'
+    : 'Consulta el estado de tus pedidos',
+);
 
 const { filters: filterState } = useFilters<{ status: string }>(
   { status: '' },

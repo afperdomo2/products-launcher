@@ -22,7 +22,7 @@ async function bootstrap() {
   const documentBuilder = new DocumentBuilder()
     .setTitle('API de Productos - Client Gateway')
     .setDescription(
-      'API REST de la tienda de productos. Único punto de acceso HTTP a los microservicios. Los endpoints con candado requieren token JWT: obtenelo en `POST /api/auth/login` y cargalo en **Authorize**. Los endpoints públicos no tienen candado.',
+      'API REST de la tienda de productos. Único punto de acceso HTTP a los microservicios. Los endpoints con candado requieren token JWT: obtenelo en `POST /api/auth/login` y cargalo en **Authorize**. Los endpoints públicos no tienen candado. El icono al final del título de un endpoint indica el rol exigido: 🔒 ADMIN (administrador) · 👤 CUSTOMER (cliente). Los endpoints sin icono no restringen por rol.',
     )
     .setVersion('1.0')
     .addBearerAuth(

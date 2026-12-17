@@ -3,6 +3,7 @@ import { MessagePattern, Payload } from '@nestjs/microservices';
 
 import { PaginationDto } from '@app/common';
 import { CreateUserDto } from './dto/create-user.dto';
+import { RemoveUserDto } from './dto/remove-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { UsersService } from './users.service';
 
@@ -32,7 +33,8 @@ export class UsersController {
   }
 
   @MessagePattern('users.remove')
-  remove(@Payload('id', new ParseUUIDPipe({ version: '7' })) id: string) {
-    return this.usersService.remove(id);
+  remove(@Payload() removeUser: RemoveUserDto) {
+    const { id, currentUserId } = removeUser;
+    return this.usersService.remove(id, currentUserId);
   }
 }

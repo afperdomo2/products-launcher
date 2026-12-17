@@ -38,7 +38,7 @@ export function useAdminProductsQuery(
     const currentPage = toValue(page);
     return {
       queryKey: productKeys.adminList(currentPage, limit),
-      queryFn: () => productsApi.list(currentPage, limit),
+      queryFn: () => productsApi.adminList(currentPage, limit),
       placeholderData: keepPreviousData,
     };
   });

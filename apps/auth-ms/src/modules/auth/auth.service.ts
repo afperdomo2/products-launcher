@@ -10,6 +10,7 @@ import { RpcException } from '@nestjs/microservices';
 import { PrismaClient, User } from '@prisma/auth-client';
 import * as bcrypt from 'bcrypt';
 
+import { Role } from '@app/common';
 import { envs } from 'src/config';
 import { LoginUserDto, RegisterUserDto } from './dto';
 import { JwtPayload } from './interfaces/jwt-payload.interface';
@@ -36,7 +37,7 @@ export class AuthService
 
   async registerUser(
     registerUser: RegisterUserDto,
-    isSystemUser: boolean = false,
+    role: Role = Role.CUSTOMER,
   ) {
     const { email, name, password } = registerUser;
     try {
@@ -54,7 +55,7 @@ export class AuthService
           email,
           name,
           password: hashedPassword,
-          isSystemUser,
+          role,
         },
       });
 
@@ -113,15 +114,29 @@ export class AuthService
 
   async verifyUser(token: string) {
     try {
-      const { id, email, name } = this.jwtService.verify(token, {
+      const { id } = this.jwtService.verify(token, {
         secret: envs.jwtSecret,
       });
-      const user = { id, email, name };
+
+      // Se consulta la base para que los cambios de rol y las cuentas
+      // eliminadas tengan efecto inmediato, sin esperar a que expire el token.
+      const user = await this.user.findUnique({ where: { id } });
+      if (!user) {
+        throw new RpcException({
+          statusCode: HttpStatus.UNAUTHORIZED,
+          message: 'Invalid token',
+        });
+      }
+
+      const userResponse = this.toUserResponse(user);
       return {
-        user,
-        token: await this.signJwt(user),
+        user: userResponse,
+        token: await this.signJwt(userResponse),
       };
     } catch (error) {
+      if (error instanceof RpcException) {
+        throw error;
+      }
       throw new RpcException({
         statusCode: HttpStatus.UNAUTHORIZED,
         message: 'Invalid token',
@@ -221,19 +236,24 @@ export class AuthService
   }
 
   private toUserResponse(user: User) {
-    const { id, name, email, isSystemUser, createdAt, updatedAt } = user;
-    return { id, name, email, isSystemUser, createdAt, updatedAt };
+    const { id, name, email, role, createdAt, updatedAt } = user;
+    return { id, name, email, role, createdAt, updatedAt };
   }
 
-  private async signJwt(user: { id: string; email: string; name: string }) {
-    const { id, email, name } = user;
-    const payload: JwtPayload = { id, email, name };
+  private async signJwt(user: {
+    id: string;
+    email: string;
+    name: string;
+    role: Role;
+  }) {
+    const { id, email, name, role } = user;
+    const payload: JwtPayload = { id, email, name, role };
     return this.jwtService.sign(payload);
   }
 
   async hasSystemUser() {
     const count = await this.user.count({
-      where: { isSystemUser: true },
+      where: { role: Role.ADMIN },
     });
     return count > 0;
   }

@@ -21,7 +21,10 @@ export class JwtAuthGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext) {
-    const isPublic = this.reflector.get(IS_PUBLIC_KEY, context.getHandler());
+    const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
     // Si tiene el decorador @Public, no se requiere autenticación
     if (isPublic) {
       return true;

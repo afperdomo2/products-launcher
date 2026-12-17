@@ -9,11 +9,13 @@ import { ClientProxy, RpcException } from '@nestjs/microservices';
 import { PrismaClient } from '@prisma/orders-client';
 import { firstValueFrom } from 'rxjs';
 
+import { Role } from '@app/common';
 import { Services } from 'src/enums';
 import {
   ChangeOrderStatusDto,
   CreateOrderDto,
   FilterOrdersDto,
+  FindOneOrderDto,
   PaidOrderDto,
 } from './dto';
 import { OrderPayment, OrderWithProducts, PaymentCreated } from './interfaces';
@@ -109,13 +111,20 @@ export class OrdersService extends PrismaClient implements OnModuleInit {
   }
 
   async findAll(filters: FilterOrdersDto) {
-    const { limit, page, status } = filters;
+    const { limit, page, status, userId, role } = filters;
 
-    const totalRows = await this.order.count({ where: { status } });
+    const where: { status?: FilterOrdersDto['status']; userId?: string } = {
+      status,
+    };
+    if (role !== Role.ADMIN) {
+      where.userId = userId ?? '00000000-0000-0000-0000-000000000000';
+    }
+
+    const totalRows = await this.order.count({ where });
     const totalPages = Math.ceil(totalRows / limit);
 
     const data = await this.order.findMany({
-      where: { status },
+      where,
       take: limit,
       skip: (page - 1) * limit,
       orderBy: { createdAt: 'desc' },
@@ -126,7 +135,8 @@ export class OrdersService extends PrismaClient implements OnModuleInit {
     };
   }
 
-  async findOne(id: string) {
+  async findOne(findOneOrder: FindOneOrderDto) {
+    const { id, userId, role } = findOneOrder;
     const order = await this.order.findUnique({
       where: { id },
       include: {
@@ -138,7 +148,7 @@ export class OrdersService extends PrismaClient implements OnModuleInit {
         },
       },
     });
-    if (!order) {
+    if (!order || (role !== Role.ADMIN && order.userId !== userId)) {
       throw new RpcException({
         statusCode: HttpStatus.NOT_FOUND,
         message: 'Order not found',
@@ -159,7 +169,8 @@ export class OrdersService extends PrismaClient implements OnModuleInit {
 
   async changeStatus(changeOrderStatus: ChangeOrderStatusDto) {
     const { id, status } = changeOrderStatus;
-    const order = await this.findOne(id);
+    // Bypassa el filtro de pertenencia: el cambio de estado es solo ADMIN.
+    const order = await this.findOne({ id, role: Role.ADMIN });
     if (order.status === status) {
       return order;
     }

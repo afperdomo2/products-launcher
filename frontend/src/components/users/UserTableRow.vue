@@ -3,6 +3,14 @@
     <td class="user-table-row__name" data-label="Nombre">{{ user.name }}</td>
     <td class="user-table-row__email" data-label="Email">{{ user.email }}</td>
     <td
+      class="user-table-row__role base-table__cell--align-center"
+      data-label="Rol"
+    >
+      <BaseBadge :variant="user.role === 'ADMIN' ? 'info' : 'default'">
+        {{ user.role === 'ADMIN' ? 'Administrador' : 'Cliente' }}
+      </BaseBadge>
+    </td>
+    <td
       class="user-table-row__created base-table__cell--align-center"
       data-label="Creado"
     >
@@ -30,6 +38,7 @@
 
 <script setup lang="ts">
 import type { User } from '@/types';
+import BaseBadge from '@/components/ui/BaseBadge.vue';
 import BaseButton from '@/components/ui/BaseButton.vue';
 import { IconPencil, IconTrash } from '@tabler/icons-vue';
 
@@ -78,6 +87,10 @@ function formatDate(value?: string) {
 .user-table-row__email {
   color: #64748b;
   overflow-wrap: anywhere;
+}
+
+.user-table-row__role {
+  width: 130px;
 }
 
 .user-table-row__name {

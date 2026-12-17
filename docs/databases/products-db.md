@@ -6,7 +6,7 @@
 | **Dueño** | `apps/products-ms` (microservicio NATS) |
 | **Usuario local** | `products_app` · `postgresql://products_app:123456@localhost:5432/products_db?schema=public` |
 | **Cliente Prisma** | `@prisma/products-client` (`apps/products-ms/prisma/schema.prisma`) |
-| **Migración** | `apps/products-ms/prisma/migrations/20261216150000_init` (baseline PostgreSQL) |
+| **Migración** | `apps/products-ms/prisma/migrations/20261216150000_init` + `20261217000000_add_favorites` |
 
 ## Tabla `"Product"`
 
@@ -30,19 +30,44 @@
 - `Product_pkey`: primary key sobre `id`.
 - `Product_available_idx`: índice sobre `available`.
 
+## Tabla `"Favorite"`
+
+> Mismo criterio PascalCase entrecomillado que `"Product"`.
+
+| Columna SQL | Tipo | Null | Default | Prisma / notas |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | NO | — | `@id @default(uuid(7))` |
+| `userId` | `uuid` | NO | — | ID lógico de `auth_db.users.id` (sin FK) |
+| `productId` | `uuid` | NO | — | FK real a `"Product".id` con `ON DELETE CASCADE` |
+| `createdAt` | `timestamp(3)` | NO | `CURRENT_TIMESTAMP` | `@default(now())` |
+
+### Constraints e índices
+
+- `Favorite_pkey`: primary key sobre `id`.
+- `Favorite_userId_productId_key`: índice único sobre `(userId, productId)`.
+- `Favorite_userId_idx`: índice sobre `userId`.
+- `Favorite_productId_fkey`: FK a `"Product"(id)` con `ON DELETE CASCADE`.
+
 ## Relaciones
 
-No tiene claves foráneas. `orders_db.orders_has_items.product_id` es una **referencia lógica** a
-`"Product".id` (sin FK; ver [DATABASE_MER.md](../DATABASE_MER.md)); `orders-ms` valida los IDs por
-NATS con `{ cmd: 'validateProducts' }`.
+`Favorite.productId` referencia `"Product".id` por FK real (al eliminar un producto se eliminan sus
+favoritos). `Favorite.userId` es una **referencia lógica** a `auth_db.users.id` (sin FK entre bases).
+`orders_db.orders_has_items.product_id` es una **referencia lógica** a `"Product".id` (sin FK; ver
+[DATABASE_MER.md](../DATABASE_MER.md)); `orders-ms` valida los IDs por NATS con
+`{ cmd: 'validateProducts' }`.
 
 ## Reglas de negocio y ciclo de vida
 
-- **Mensajes NATS:** `create`, `findAll`, `findOne`, `update`, `remove` y `validateProducts` con
-  payload `{ cmd: '...' }`.
-- **`findAll`:** pagina sobre el total de filas (no filtra `available` ni `deletedAt`) y ordena por
+- **Mensajes NATS:** `create`, `findAll`, `findAllAdmin`, `findOne`, `update`, `remove` y
+  `validateProducts` con payload `{ cmd: '...' }`; favoritos con `favorites.findAll`, `favorites.ids`,
+  `favorites.add`, `favorites.remove` y `favorites.merge`.
+- **`findAll`:** catálogo público; filtra `available = true`, pagina sobre ese total y ordena por
   `available DESC, id DESC`.
+- **`findAllAdmin`:** listado completo (incluye `available = false`) para administradores, mismo
+  orden y paginación.
 - **`findOne`:** busca por `id` y exige `available = true`; si no, responde `404`.
+- **Favoritos:** `favorites.merge` agrega solo productos existentes y con `available = true`, ignorando
+  IDs inexistentes o no disponibles, y devuelve los IDs vigentes del usuario.
 - **`validateProducts`:** recibe una lista de IDs, la deduplica y devuelve los productos con
   `available = true`; si falta alguno o está no disponible, lanza `404`. No valida stock (eso lo
   hace `orders-ms` con los productos devueltos).

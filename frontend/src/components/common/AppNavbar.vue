@@ -22,6 +22,7 @@
         Inicio
       </router-link>
       <router-link
+        v-if="isAdmin"
         to="/products"
         class="app-navbar__link"
         :class="{ 'app-navbar__link--active': isActive('/products') }"
@@ -29,6 +30,15 @@
         Productos
       </router-link>
       <router-link
+        v-if="isCustomer"
+        to="/favorites"
+        class="app-navbar__link"
+        :class="{ 'app-navbar__link--active': isActive('/favorites') }"
+      >
+        Favoritos
+      </router-link>
+      <router-link
+        v-if="isAuthenticated"
         to="/orders"
         class="app-navbar__link"
         :class="{ 'app-navbar__link--active': isActive('/orders') }"
@@ -36,6 +46,7 @@
         Pedidos
       </router-link>
       <router-link
+        v-if="isAdmin"
         to="/users"
         class="app-navbar__link"
         :class="{ 'app-navbar__link--active': isActive('/users') }"
@@ -43,7 +54,7 @@
         Usuarios
       </router-link>
 
-      <div class="app-navbar__mobile-account">
+      <div v-if="isAuthenticated" class="app-navbar__mobile-account">
         <div class="mobile-account__identity">
           <UserAvatar :name="user?.name" :email="user?.email" size="lg" />
           <div class="mobile-account__text">
@@ -73,10 +84,30 @@
           </button>
         </div>
       </div>
+
+      <div v-else class="app-navbar__mobile-guest">
+        <router-link
+          :to="{ name: 'Login' }"
+          class="mobile-account__item"
+          @click="menuOpen = false"
+        >
+          <IconLogin size="18" />
+          Iniciar sesión
+        </router-link>
+        <router-link
+          :to="{ name: 'Register' }"
+          class="mobile-account__item mobile-account__item--primary"
+          @click="menuOpen = false"
+        >
+          <IconUserPlus size="18" />
+          Crear cuenta
+        </router-link>
+      </div>
     </nav>
 
     <div class="app-navbar__user">
       <button
+        v-if="showCart"
         class="cart-button"
         :aria-label="
           cartStore.totalItems > 0
@@ -104,9 +135,13 @@
         </span>
       </button>
 
-      <span class="app-navbar__divider" aria-hidden="true"></span>
+      <span
+        v-if="showCart"
+        class="app-navbar__divider"
+        aria-hidden="true"
+      ></span>
 
-      <div ref="accountRef" class="app-navbar__account">
+      <div v-if="isAuthenticated" ref="accountRef" class="app-navbar__account">
         <button
           ref="accountTriggerRef"
           type="button"
@@ -166,6 +201,18 @@
         </div>
       </div>
 
+      <div v-else class="app-navbar__guest">
+        <router-link :to="{ name: 'Login' }" class="app-navbar__guest-login">
+          Iniciar sesión
+        </router-link>
+        <router-link
+          :to="{ name: 'Register' }"
+          class="app-navbar__guest-register"
+        >
+          Crear cuenta
+        </router-link>
+      </div>
+
       <button
         class="app-navbar__toggle"
         :aria-expanded="menuOpen"
@@ -203,14 +250,21 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import { IconChevronDown, IconLogout, IconUser } from '@tabler/icons-vue';
+import {
+  IconChevronDown,
+  IconLogin,
+  IconLogout,
+  IconUser,
+  IconUserPlus,
+} from '@tabler/icons-vue';
+import { useAuthStore } from '@/stores/auth';
 import { useCartStore } from '@/stores/cart';
 import type { User } from '@/types';
 import UserAvatar from '@/components/common/UserAvatar.vue';
 
-defineProps<{
+const props = defineProps<{
   user?: User | null;
 }>();
 
@@ -219,7 +273,14 @@ const emit = defineEmits<{
 }>();
 
 const route = useRoute();
+const authStore = useAuthStore();
 const cartStore = useCartStore();
+const isAuthenticated = computed(() => authStore.isAuthenticated());
+const isAdmin = computed(() => props.user?.role === 'ADMIN');
+const isCustomer = computed(() => props.user?.role === 'CUSTOMER');
+const showCart = computed(
+  () => !isAuthenticated.value || props.user?.role === 'CUSTOMER',
+);
 const menuOpen = ref(false);
 const accountMenuOpen = ref(false);
 const accountRef = ref<HTMLElement | null>(null);
@@ -553,6 +614,45 @@ function isActive(path: string): boolean {
   color: #b91c1c;
 }
 
+.app-navbar__mobile-guest {
+  display: none;
+}
+
+.app-navbar__guest {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.app-navbar__guest-login {
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  color: #e2e8f0;
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition: background 0.15s ease;
+}
+
+.app-navbar__guest-login:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.app-navbar__guest-register {
+  padding: 0.5rem 0.875rem;
+  border-radius: 8px;
+  background: #fff;
+  color: #1a1a2e;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background 0.15s ease;
+}
+
+.app-navbar__guest-register:hover {
+  background: #e2e8f0;
+}
+
 .app-navbar__mobile-account {
   display: none;
 }
@@ -594,7 +694,8 @@ function isActive(path: string): boolean {
   }
 
   .app-navbar__divider,
-  .app-navbar__account {
+  .app-navbar__account,
+  .app-navbar__guest {
     display: none;
   }
 
@@ -622,13 +723,23 @@ function isActive(path: string): boolean {
     font-size: 1rem;
   }
 
-  .app-navbar__mobile-account {
+  .app-navbar__mobile-account,
+  .app-navbar__mobile-guest {
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
     margin-top: 0.5rem;
     padding-top: 0.75rem;
     border-top: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .app-navbar__mobile-guest {
+    gap: 0.25rem;
+  }
+
+  .mobile-account__item--primary {
+    background: rgba(255, 255, 255, 0.12);
+    color: #fff;
   }
 
   .mobile-account__identity {

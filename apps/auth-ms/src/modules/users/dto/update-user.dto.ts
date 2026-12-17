@@ -1,5 +1,7 @@
+import { Role } from '@app/common';
 import {
   IsEmail,
+  IsEnum,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -19,4 +21,10 @@ export class UpdateUserDto {
   @IsOptional()
   @IsEmail()
   readonly email?: string;
+
+  @IsOptional()
+  @IsEnum(Role, {
+    message: `El rol debe ser uno de: ${Object.values(Role).join(', ')}`,
+  })
+  readonly role?: Role;
 }

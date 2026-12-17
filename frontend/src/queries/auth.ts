@@ -1,6 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { authApi } from '@/api/auth';
+import { favoritesApi } from '@/api/favorites';
 import { useAuthStore } from '@/stores/auth';
+import { useFavoritesStore } from '@/stores/favorites';
+import { favoriteKeys } from '@/queries/favorites';
 import type { ChangePasswordDto, UpdateProfileDto } from '@/types';
 
 export const authKeys = {
@@ -38,9 +41,12 @@ export function useLoginMutation() {
   return useMutation({
     mutationFn: ({ email, password }: LoginVariables) =>
       authApi.login(email, password),
-    onSuccess: (res) => {
+    onSuccess: async (res) => {
       authStore.setToken(res.token);
       queryClient.setQueryData(authKeys.me, res.user);
+      if (res.user.role === 'CUSTOMER') {
+        await syncGuestFavorites(queryClient);
+      }
     },
   });
 }
@@ -52,11 +58,32 @@ export function useRegisterMutation() {
   return useMutation({
     mutationFn: ({ name, email, password }: RegisterVariables) =>
       authApi.register(name, email, password),
-    onSuccess: (res) => {
+    onSuccess: async (res) => {
       authStore.setToken(res.token);
       queryClient.setQueryData(authKeys.me, res.user);
+      if (res.user.role === 'CUSTOMER') {
+        await syncGuestFavorites(queryClient);
+      }
     },
   });
+}
+
+// Fusiona los favoritos guardados como invitado con los de la cuenta recién
+// autenticada. Si la llamada falla, se conservan los locales para reintentar.
+async function syncGuestFavorites(
+  queryClient: ReturnType<typeof useQueryClient>,
+) {
+  const favoritesStore = useFavoritesStore();
+  if (favoritesStore.productIds.length === 0) return;
+
+  try {
+    const merged = await favoritesApi.merge(favoritesStore.productIds);
+    queryClient.setQueryData(favoriteKeys.ids, merged);
+    favoritesStore.clear();
+    queryClient.invalidateQueries({ queryKey: favoriteKeys.lists() });
+  } catch {
+    // se mantienen los favoritos locales
+  }
 }
 
 export function useSetupMutation() {

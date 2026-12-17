@@ -40,7 +40,7 @@
         Detalles
       </BaseButton>
       <BaseButton
-        v-if="order.status === 'PENDING' && !order.paid"
+        v-if="isCustomer && order.status === 'PENDING' && !order.paid"
         variant="warning"
         size="sm"
         title="Realizar pago"
@@ -52,7 +52,7 @@
         Pagar
       </BaseButton>
       <BaseButton
-        v-if="order.status === 'PAID'"
+        v-if="isAdmin && order.status === 'PAID'"
         variant="primary"
         size="sm"
         title="Marcar como entregado"
@@ -64,7 +64,7 @@
         Entregar
       </BaseButton>
       <BaseButton
-        v-if="order.status === 'PENDING'"
+        v-if="isAdmin && order.status === 'PENDING'"
         variant="danger"
         size="sm"
         title="Cancelar pedido"
@@ -83,7 +83,11 @@
     :loading="loadingDetails"
   />
 
-  <PaymentModal v-model="paymentModal.isOpen.value" :order="order" />
+  <PaymentModal
+    v-if="isCustomer"
+    v-model="paymentModal.isOpen.value"
+    :order="order"
+  />
 </template>
 
 <script setup lang="ts">
@@ -93,6 +97,7 @@ import type { Order } from '@/types';
 import { ordersApi } from '@/api/orders';
 import { getApiErrorMessage } from '@/api/errors';
 import { orderKeys, useChangeOrderStatusMutation } from '@/queries/orders';
+import { useMeQuery } from '@/queries/auth';
 import { useModal } from '@/composables/useModal';
 import { useToast } from '@/composables/useToast';
 import { IconEye, IconCreditCard, IconTruck, IconX } from '@tabler/icons-vue';
@@ -112,6 +117,9 @@ const loadingDetails = ref(false);
 const { success, error } = useToast();
 const queryClient = useQueryClient();
 const { mutate: changeStatus } = useChangeOrderStatusMutation();
+const { data: currentUser } = useMeQuery();
+const isAdmin = computed(() => currentUser.value?.role === 'ADMIN');
+const isCustomer = computed(() => currentUser.value?.role === 'CUSTOMER');
 
 const shortId = computed(() => props.order.id.slice(0, 8));
 

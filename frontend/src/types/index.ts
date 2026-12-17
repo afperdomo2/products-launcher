@@ -1,8 +1,10 @@
+export type Role = 'ADMIN' | 'CUSTOMER';
+
 export interface User {
   id: string;
   email: string;
   name: string;
-  isSystemUser?: boolean;
+  role: Role;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -11,11 +13,13 @@ export interface CreateUserDto {
   name: string;
   email: string;
   password: string;
+  role?: Role;
 }
 
 export interface UpdateUserDto {
   name?: string;
   email?: string;
+  role?: Role;
 }
 
 export interface UpdateProfileDto {
@@ -32,6 +36,7 @@ export interface UserFormPayload {
   name: string;
   email: string;
   password?: string;
+  role?: Role;
 }
 
 export interface AuthResponse {
@@ -75,6 +80,13 @@ export interface PaginationMeta {
 export interface PaginatedResponse<T> {
   data: T[];
   meta: PaginationMeta;
+}
+
+export interface Favorite {
+  id: string;
+  productId: string;
+  createdAt: string;
+  product: Product;
 }
 
 export type OrderStatus = 'PENDING' | 'PAID' | 'DELIVERED' | 'CANCELLED';

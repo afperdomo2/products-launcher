@@ -62,6 +62,15 @@
       <strong>Mi perfil</strong>.
     </p>
 
+    <BaseSelect
+      :model-value="role"
+      :options="roleOptions"
+      label="Rol"
+      :error="roleTouched && roleError ? roleError : undefined"
+      required
+      @update:model-value="handleRoleChange"
+    />
+
     <div class="user-form__actions">
       <BaseButton type="button" variant="secondary" @click="$emit('cancel')">
         Cancelar
@@ -78,8 +87,9 @@ import { ref, watch, computed } from 'vue';
 import { useForm, useField } from 'vee-validate';
 import { toTypedSchema } from '@vee-validate/zod';
 import { userSchema, updateUserSchema } from '@/validations/schemas';
-import type { User, UserFormPayload } from '@/types';
+import type { Role, User, UserFormPayload } from '@/types';
 import BaseButton from '@/components/ui/BaseButton.vue';
+import BaseSelect from '@/components/ui/BaseSelect.vue';
 
 const props = defineProps<{
   user?: User | null;
@@ -102,27 +112,42 @@ const { errors, validate } = useForm({
         name: props.user?.name || '',
         email: props.user?.email || '',
         password: '',
+        role: props.user?.role || 'CUSTOMER',
       }
     : {
         name: '',
         email: '',
         password: '',
+        role: 'CUSTOMER',
       },
 });
 
 const { value: name } = useField<string>('name');
 const { value: email } = useField<string>('email');
 const { value: password } = useField<string>('password');
+const { value: role } = useField<Role>('role');
 
 const nameTouched = ref(false);
 const emailTouched = ref(false);
 const passwordTouched = ref(false);
+const roleTouched = ref(false);
+
+const roleOptions = [
+  { value: 'CUSTOMER', label: 'Cliente (CUSTOMER)' },
+  { value: 'ADMIN', label: 'Administrador (ADMIN)' },
+];
 
 const nameError = computed(() => errors.value.name as string | undefined);
 const emailError = computed(() => errors.value.email as string | undefined);
 const passwordError = computed(
   () => errors.value.password as string | undefined,
 );
+const roleError = computed(() => errors.value.role as string | undefined);
+
+function handleRoleChange(value: string | number) {
+  role.value = value as Role;
+  roleTouched.value = true;
+}
 
 watch(
   () => props.user,
@@ -130,14 +155,17 @@ watch(
     if (newUser) {
       name.value = newUser.name;
       email.value = newUser.email;
+      role.value = newUser.role;
     } else {
       name.value = '';
       email.value = '';
+      role.value = 'CUSTOMER';
     }
     password.value = '';
     nameTouched.value = false;
     emailTouched.value = false;
     passwordTouched.value = false;
+    roleTouched.value = false;
   },
   { immediate: true },
 );
@@ -146,6 +174,7 @@ async function onSubmit() {
   nameTouched.value = true;
   emailTouched.value = true;
   passwordTouched.value = true;
+  roleTouched.value = true;
 
   const result = await validate();
 
@@ -153,6 +182,7 @@ async function onSubmit() {
     const data: UserFormPayload = {
       name: name.value,
       email: email.value,
+      role: role.value,
     };
     if (!props.user && password.value) {
       data.password = password.value;

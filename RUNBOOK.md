@@ -65,12 +65,13 @@ Swagger y las herramientas de Docker/Prisma. Cuando exista infraestructura AWS, 
   ```sh
   docker compose -f docker-compose.dev.yaml exec db-pg \
     psql -U auth_app -d auth_db \
-    -c 'SELECT id, email, is_system_user FROM users;'
+    -c 'SELECT id, email, role FROM users;'
   ```
 
-- **El frontend siempre redirige a `/setup`:** no hay usuario con `is_system_user: true`, o el gateway
+- **El frontend siempre redirige a `/setup`:** no hay usuario con `role = 'ADMIN'`, o el gateway
   no puede consultar `has-system-user` (auth caído, por eso el router asume `false`). Si la DB está
-  vacía, crearlo desde `/setup` o `POST /api/auth/setup`; si ya existe, revisar logs de `auth-ms` y NATS.
+  vacía, crearlo desde `/setup` o `POST /api/auth/setup` (crea el primer `ADMIN`); si ya existe,
+  revisar logs de `auth-ms` y NATS.
 - **Error `Unique constraint failed on the fields: (email)`:** ya existe un usuario con ese email; el
   índice único lo garantiza en la base.
 - **Tokens recién emitidos inválidos:** `JWT_SECRET` cambió o está vacío en `auth-ms`; reiniciar los

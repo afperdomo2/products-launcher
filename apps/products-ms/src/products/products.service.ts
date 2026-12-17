@@ -21,6 +21,25 @@ export class ProductsService extends PrismaClient implements OnModuleInit {
   async findAll(pagination: PaginationDto) {
     const { limit, page } = pagination;
 
+    const where = { available: true };
+    const totalRows = await this.product.count({ where });
+    const totalPages = Math.ceil(totalRows / limit);
+
+    const data = await this.product.findMany({
+      where,
+      take: limit,
+      skip: (page - 1) * limit,
+      orderBy: [{ available: 'desc' }, { id: 'desc' }],
+    });
+    return {
+      meta: { page, totalRows, totalPages },
+      data,
+    };
+  }
+
+  async findAllAdmin(pagination: PaginationDto) {
+    const { limit, page } = pagination;
+
     const totalRows = await this.product.count();
     const totalPages = Math.ceil(totalRows / limit);
 

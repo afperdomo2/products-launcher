@@ -31,6 +31,9 @@ export const userSchema = z.object({
     .min(1, 'El correo electrónico es obligatorio')
     .email('Ingresa un correo electrónico válido'),
   password: z.string().min(8, 'La contraseña debe tener al menos 8 caracteres'),
+  role: z.enum(['ADMIN', 'CUSTOMER'], {
+    errorMap: () => ({ message: 'Selecciona un rol válido' }),
+  }),
 });
 
 export type UserFormData = z.infer<typeof userSchema>;
@@ -51,6 +54,9 @@ export const updateUserSchema = z.object({
     .min(8, 'La contraseña debe tener al menos 8 caracteres')
     .optional()
     .or(z.literal('')),
+  role: z.enum(['ADMIN', 'CUSTOMER'], {
+    errorMap: () => ({ message: 'Selecciona un rol válido' }),
+  }),
 });
 
 export type UpdateUserFormData = z.infer<typeof updateUserSchema>;

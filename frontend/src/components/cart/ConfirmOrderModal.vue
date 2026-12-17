@@ -88,7 +88,11 @@
         :loading="loading"
         @click="handleConfirm"
       >
-        Confirmar Compra
+        {{
+          authStore.isAuthenticated()
+            ? 'Confirmar Compra'
+            : 'Iniciar sesión y confirmar'
+        }}
       </BaseButton>
     </template>
   </BaseModal>
@@ -96,7 +100,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { useCartStore } from '@/stores/cart';
 import { useAuthStore } from '@/stores/auth';
 import { useCreateOrderMutation } from '@/queries/orders';
@@ -113,6 +117,7 @@ const emit = defineEmits<{
 }>();
 
 const router = useRouter();
+const route = useRoute();
 const cartStore = useCartStore();
 const authStore = useAuthStore();
 
@@ -167,7 +172,12 @@ function handleCancel() {
 
 async function handleConfirm() {
   if (!authStore.isAuthenticated()) {
-    localError.value = 'Debes iniciar sesión para realizar un pedido';
+    emit('update:modelValue', false);
+    cartStore.closeCart();
+    router.push({
+      name: 'Login',
+      query: { redirect: route.fullPath },
+    });
     return;
   }
 

@@ -3,11 +3,13 @@ import { useAuthStore } from '@/stores/auth';
 import { authApi } from '@/api/auth';
 import { queryClient } from '@/queryClient';
 import { authKeys } from '@/queries/auth';
+import type { Role } from '@/types';
 
 declare module 'vue-router' {
   interface RouteMeta {
     public?: boolean;
     bypassAuthRedirect?: boolean;
+    roles?: Role[];
   }
 }
 
@@ -36,11 +38,19 @@ const router = createRouter({
       path: '/',
       name: 'Home',
       component: () => import('@/views/HomeView.vue'),
+      meta: { public: true },
     },
     {
       path: '/products',
       name: 'Products',
       component: () => import('@/views/ProductsView.vue'),
+      meta: { roles: ['ADMIN'] },
+    },
+    {
+      path: '/favorites',
+      name: 'Favorites',
+      component: () => import('@/views/FavoritesView.vue'),
+      meta: { roles: ['CUSTOMER'] },
     },
     {
       path: '/orders',
@@ -51,6 +61,7 @@ const router = createRouter({
       path: '/users',
       name: 'Users',
       component: () => import('@/views/UsersView.vue'),
+      meta: { roles: ['ADMIN'] },
     },
     {
       path: '/profile',
@@ -96,12 +107,30 @@ router.beforeEach(async (to) => {
   }
 
   if (!to.meta.public && !authStore.isAuthenticated()) {
-    return { name: 'Login' };
+    return { name: 'Login', query: { redirect: to.fullPath } };
   }
+
+  if (!to.meta.public && to.meta.roles?.length) {
+    try {
+      const me = await queryClient.fetchQuery({
+        queryKey: authKeys.me,
+        queryFn: () => authApi.me(),
+        staleTime: 60_000,
+        retry: false,
+      });
+      if (!me || !to.meta.roles.includes(me.role)) {
+        return { name: 'Home' };
+      }
+    } catch {
+      return { name: 'Login', query: { redirect: to.fullPath } };
+    }
+  }
+
   if (
     to.meta.public &&
     !to.meta.bypassAuthRedirect &&
-    authStore.isAuthenticated()
+    authStore.isAuthenticated() &&
+    to.name !== 'Home'
   ) {
     return { name: 'Home' };
   }

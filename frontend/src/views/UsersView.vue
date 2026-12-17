@@ -131,6 +131,7 @@ const columns: {
 }[] = [
   { key: 'name', label: 'Nombre' },
   { key: 'email', label: 'Email' },
+  { key: 'role', label: 'Rol', width: '130px', align: 'center' },
   { key: 'createdAt', label: 'Creado', width: '140px', align: 'center' },
   { key: 'actions', label: 'Acciones', width: '230px', align: 'center' },
 ];
@@ -158,6 +159,7 @@ function handleCreate(data: UserFormPayload) {
       name: data.name,
       email: data.email,
       password: data.password,
+      role: data.role,
     },
     {
       onSuccess: () => {
@@ -177,6 +179,7 @@ function handleUpdate(data: UserFormPayload) {
       data: {
         name: data.name,
         email: data.email,
+        role: data.role,
       },
     },
     {

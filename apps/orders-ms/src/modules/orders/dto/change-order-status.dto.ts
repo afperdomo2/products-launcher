@@ -2,7 +2,7 @@ import { OrderStatus } from '@app/common';
 import { IsEnum, IsNotEmpty, IsUUID } from 'class-validator';
 
 export class ChangeOrderStatusDto {
-  @IsUUID(4)
+  @IsUUID('7')
   @IsNotEmpty()
   readonly id: string;
 

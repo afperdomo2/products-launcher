@@ -1,5 +1,5 @@
-import { OrderStatus } from '@app/common';
-import { IsEnum, IsOptional } from 'class-validator';
+import { OrderStatus, Role } from '@app/common';
+import { IsEnum, IsOptional, IsUUID } from 'class-validator';
 import { PaginationDto } from 'src/common/dto/pagination.dto';
 
 export class FilterOrdersDto extends PaginationDto {
@@ -8,4 +8,14 @@ export class FilterOrdersDto extends PaginationDto {
   })
   @IsOptional()
   status?: OrderStatus;
+
+  @IsOptional()
+  @IsUUID('7')
+  userId?: string;
+
+  @IsOptional()
+  @IsEnum(Role, {
+    message: `Role must be a valid enum value: ${Object.values(Role).join(', ')}`,
+  })
+  role?: Role;
 }

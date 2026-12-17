@@ -12,8 +12,9 @@ PostgreSQL (`auth_db`, `products_db`, `orders_db`) y todas las claves son **UUID
 
 | Base | Entidad / tabla | Rol | Detalle |
 | --- | --- | --- | --- |
-| `auth_db` | `User` → `users` | Usuario de la aplicación y admin inicial | [auth-db.md](databases/auth-db.md) |
+| `auth_db` | `User` → `users` | Usuario de la aplicación con rol `ADMIN`/`CUSTOMER` | [auth-db.md](databases/auth-db.md) |
 | `products_db` | `Product` → `"Product"` | Catálogo, stock y disponibilidad | [products-db.md](databases/products-db.md) |
+| `products_db` | `Favorite` → `"Favorite"` | Favoritos por usuario (referencia lógica a `users`) | [products-db.md](databases/products-db.md) |
 | `orders_db` | `Order` → `orders` | Orden de compra (agregado raíz) | [orders-db.md](databases/orders-db.md) |
 | `orders_db` | `OrderItem` → `orders_has_items` | Ítem de la orden con precio capturado | [orders-db.md](databases/orders-db.md) |
 | `orders_db` | `PaidOrder` → `paid_orders` | Pago confirmado de la orden (1:0..1) | [orders-db.md](databases/orders-db.md) |
@@ -26,6 +27,8 @@ PostgreSQL (`auth_db`, `products_db`, `orders_db`) y todas las claves son **UUID
 | Origen | Destino | Tipo | Cardinalidad | Integridad |
 | --- | --- | --- | --- | --- |
 | `Order.user_id` | `User.id` | Lógica (sin FK, cruza bases) | N órdenes → 1 usuario | El gateway asigna el `id` del JWT; `auth_db` no se consulta al crear la orden |
+| `Favorite.userId` | `User.id` | Lógica (sin FK, cruza bases) | N favoritos → 1 usuario | El gateway asigna el `id` del JWT |
+| `Favorite.productId` | `Product.id` | FK real (`products_db`) | N favoritos → 1 producto | `ON DELETE CASCADE` |
 | `OrderItem.product_id` | `Product.id` | Lógica (sin FK, cruza bases) | N ítems → 1 producto | `orders-ms` valida por NATS (`validateProducts`) y comprueba stock |
 | `OrderItem.order_id` | `Order.id` | FK real (`orders_db`) | 1 orden → N ítems | `ON DELETE SET NULL`; columna nullable |
 | `PaidOrder.order_id` | `Order.id` | FK real (`orders_db`), única | 1 orden → 0..1 pago | `ON DELETE RESTRICT`; `payment_id` también es único |
@@ -42,7 +45,8 @@ PostgreSQL (`auth_db`, `products_db`, `orders_db`) y todas las claves son **UUID
   `CANCELLED`) y `Order.paid` es un booleano separado que se activa junto con `PaidOrder`.
 - **`Product.deletedAt`** existe en el esquema, pero `products-ms` hoy hace borrado físico y no
   filtra por esa columna.
-- **Índices:** solo PK, únicos y `Product_available_idx`; no hay índices sobre `orders.user_id`,
-  `orders_has_items.product_id` ni `orders_has_items.order_id`.
+- **Índices:** PK, únicos y `Product_available_idx`, `Favorite_userId_idx`; no hay índices sobre
+  `orders.user_id`, `orders_has_items.product_id` ni `orders_has_items.order_id`.
 - **Montos:** `double precision` (Prisma `Float`) en todas las tablas.
-- **Migraciones:** baseline `20261216150000_init` por servicio; sin `migrate down` ni seeds.
+- **Migraciones:** baseline `20261216150000_init` por servicio más `add_user_role` y `add_favorites`;
+  sin `migrate down` ni seeds.

@@ -180,19 +180,19 @@
     <div class="header">
       <p class="header-eyebrow">DOCS · MER · POSTGRESQL</p>
       <h1>Modelo entidad-relación · 3 bases PostgreSQL</h1>
-      <p class="subtitle">Cinco entidades repartidas en tres bases lógicas, una por microservicio. Las líneas continuas son claves foráneas reales dentro de <code>orders_db</code>; las discontinuas son referencias lógicas entre servicios, sin integridad referencial en la base. <code>#</code> marca clave primaria y <code>→</code> referencias.</p>
+      <p class="subtitle">Seis entidades repartidas en tres bases lógicas, una por microservicio. Las líneas continuas son claves foráneas reales dentro de <code>products_db</code> y <code>orders_db</code>; las discontinuas son referencias lógicas entre servicios, sin integridad referencial en la base. <code>#</code> marca clave primaria y <code>→</code> referencias.</p>
     </div>
 
     <div class="diagram-container">
-      <svg viewBox="0 0 1280 812" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="database-mer-title database-mer-desc">
+      <svg viewBox="0 0 1280 980" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="database-mer-title database-mer-desc">
         <title id="database-mer-title">Modelo entidad-relación — Products Launcher</title>
-        <desc id="database-mer-desc">Diagrama entidad-relación con las tablas users, Product, Order, OrderItem y PaidOrder distribuidas en auth_db, products_db y orders_db, con referencias lógicas entre servicios y claves foráneas reales dentro de orders_db.</desc>
+        <desc id="database-mer-desc">Diagrama entidad-relación con las tablas users, Product, Favorite, Order, OrderItem y PaidOrder distribuidas en auth_db, products_db y orders_db, con referencias lógicas entre servicios y claves foráneas reales dentro de products_db y orders_db.</desc>
 
-        <rect width="1280" height="812" fill="#f8f9fb"/>
+        <rect width="1280" height="980" fill="#f8f9fb"/>
 
         <!-- Zonas de base lógica -->
         <rect x="40" y="108" width="328" height="256" rx="8" fill="rgba(31,36,48,0.02)" stroke="rgba(31,36,48,0.20)" stroke-width="1" stroke-dasharray="4,4"/>
-        <rect x="40" y="424" width="328" height="296" rx="8" fill="rgba(31,36,48,0.02)" stroke="rgba(31,36,48,0.20)" stroke-width="1" stroke-dasharray="4,4"/>
+        <rect x="40" y="424" width="328" height="468" rx="8" fill="rgba(31,36,48,0.02)" stroke="rgba(31,36,48,0.20)" stroke-width="1" stroke-dasharray="4,4"/>
         <rect x="560" y="108" width="680" height="572" rx="8" fill="rgba(31,36,48,0.02)" stroke="rgba(31,36,48,0.20)" stroke-width="1" stroke-dasharray="4,4"/>
 
         <!-- Líneas de relación (detrás de etiquetas y nodos) -->
@@ -200,6 +200,10 @@
         <line x1="344" y1="536" x2="584" y2="536" stroke="#5b6577" stroke-width="1" stroke-dasharray="5,4"/>
         <line x1="848" y1="360" x2="848" y2="456" stroke="#5b6577" stroke-width="1.2"/>
         <line x1="952" y1="360" x2="952" y2="456" stroke="#5b6577" stroke-width="1.2"/>
+        <line x1="204" y1="696" x2="204" y2="728" stroke="#5b6577" stroke-width="1.2"/>
+        <line x1="64" y1="240" x2="24" y2="240" stroke="#5b6577" stroke-width="1" stroke-dasharray="5,4"/>
+        <line x1="24" y1="240" x2="24" y2="798" stroke="#5b6577" stroke-width="1" stroke-dasharray="5,4"/>
+        <line x1="24" y1="798" x2="64" y2="798" stroke="#5b6577" stroke-width="1" stroke-dasharray="5,4"/>
 
         <!-- Etiquetas de zona -->
         <rect x="48" y="112" width="132" height="12" rx="2" fill="#f8f9fb"/>
@@ -227,6 +231,21 @@
         <text x="564" y="527" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" font-weight="600" text-anchor="middle">N</text>
         <rect x="420" y="518" width="88" height="12" rx="2" fill="#f8f9fb"/>
         <text x="464" y="527" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">SIN FK · NATS</text>
+
+        <!-- Product — Favorite -->
+        <rect x="212" y="698" width="12" height="10" rx="2" fill="#f8f9fb"/>
+        <text x="218" y="706" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" font-weight="600" text-anchor="middle">1</text>
+        <rect x="212" y="716" width="12" height="10" rx="2" fill="#f8f9fb"/>
+        <text x="218" y="724" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" font-weight="600" text-anchor="middle">N</text>
+        <rect x="232" y="708" width="84" height="10" rx="2" fill="#f8f9fb"/>
+        <text x="274" y="716" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">FK · CASCADE</text>
+
+        <!-- User — Favorite -->
+        <rect x="40" y="234" width="12" height="12" rx="2" fill="#f8f9fb"/>
+        <text x="46" y="243" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" font-weight="600" text-anchor="middle">1</text>
+        <rect x="40" y="792" width="12" height="12" rx="2" fill="#f8f9fb"/>
+        <text x="46" y="801" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" font-weight="600" text-anchor="middle">N</text>
+        <text x="16" y="520" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em" transform="rotate(-90 16 520)">SIN FK · JWT</text>
 
         <!-- Order — OrderItem -->
         <rect x="828" y="372" width="12" height="12" rx="2" fill="#f8f9fb"/>
@@ -260,8 +279,8 @@
         <text x="328" y="248" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">text · unique</text>
         <text x="80" y="268" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">password</text>
         <text x="328" y="268" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">text · bcrypt</text>
-        <text x="80" y="288" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">is_system_user</text>
-        <text x="328" y="288" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">boolean</text>
+        <text x="80" y="288" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">role</text>
+        <text x="328" y="288" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">enum</text>
         <text x="80" y="308" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">created_at</text>
         <text x="328" y="308" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">timestamp</text>
         <text x="80" y="328" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">updated_at</text>
@@ -293,6 +312,23 @@
         <text x="328" y="664" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">timestamp</text>
         <text x="80" y="684" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">deletedAt</text>
         <text x="328" y="684" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">timestamp · null</text>
+
+        <!-- Entidad: Favorite -->
+        <rect x="64" y="728" width="280" height="140" rx="6" fill="#f8f9fb"/>
+        <rect x="64" y="728" width="280" height="140" rx="6" fill="#ffffff" stroke="#1f2430" stroke-width="1"/>
+        <rect x="64" y="728" width="280" height="48" rx="6" fill="rgba(31,36,48,0.04)"/>
+        <rect x="64" y="944" width="280" height="8" fill="rgba(31,36,48,0.04)"/>
+        <line x1="64" y1="952" x2="344" y2="952" stroke="rgba(31,36,48,0.22)" stroke-width="1"/>
+        <text x="80" y="746" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">ENTITY</text>
+        <text x="80" y="765" fill="#1f2430" font-size="14" font-weight="600" font-family="'Geist', sans-serif">Favorite</text>
+        <text x="80" y="796" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace"># id</text>
+        <text x="328" y="796" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">uuid</text>
+        <text x="80" y="816" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">→ userId</text>
+        <text x="328" y="816" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">uuid</text>
+        <text x="80" y="836" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">→ productId</text>
+        <text x="328" y="836" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">uuid</text>
+        <text x="80" y="856" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">createdAt</text>
+        <text x="328" y="856" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">timestamp</text>
 
         <!-- Entidad focal: Order -->
         <rect x="740" y="140" width="320" height="220" rx="6" fill="#f8f9fb"/>
@@ -362,22 +398,22 @@
         <text x="1200" y="644" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">timestamp</text>
 
         <!-- Leyenda -->
-        <line x1="40" y1="752" x2="1240" y2="752" stroke="rgba(31,36,48,0.10)" stroke-width="0.8"/>
-        <text x="40" y="780" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEYENDA</text>
+        <line x1="40" y1="928" x2="1240" y2="928" stroke="rgba(31,36,48,0.10)" stroke-width="0.8"/>
+        <text x="40" y="956" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEYENDA</text>
 
-        <line x1="112" y1="776" x2="144" y2="776" stroke="#5b6577" stroke-width="1.2"/>
-        <text x="152" y="780" fill="#5b6577" font-size="9" font-family="'Geist', sans-serif">FK real (orders_db)</text>
+        <line x1="112" y1="952" x2="144" y2="952" stroke="#5b6577" stroke-width="1.2"/>
+        <text x="152" y="956" fill="#5b6577" font-size="9" font-family="'Geist', sans-serif">FK real (products_db / orders_db)</text>
 
-        <line x1="288" y1="776" x2="320" y2="776" stroke="#5b6577" stroke-width="1" stroke-dasharray="5,4"/>
-        <text x="328" y="780" fill="#5b6577" font-size="9" font-family="'Geist', sans-serif">referencia lógica (sin FK)</text>
+        <line x1="380" y1="952" x2="412" y2="952" stroke="#5b6577" stroke-width="1" stroke-dasharray="5,4"/>
+        <text x="420" y="956" fill="#5b6577" font-size="9" font-family="'Geist', sans-serif">referencia lógica (sin FK)</text>
 
-        <rect x="500" y="768" width="14" height="12" rx="2" fill="rgba(47,99,199,0.08)" stroke="#2f63c7" stroke-width="1"/>
-        <text x="522" y="780" fill="#5b6577" font-size="9" font-family="'Geist', sans-serif">agregado raíz (Order)</text>
+        <rect x="620" y="944" width="14" height="12" rx="2" fill="rgba(47,99,199,0.08)" stroke="#2f63c7" stroke-width="1"/>
+        <text x="642" y="956" fill="#5b6577" font-size="9" font-family="'Geist', sans-serif">agregado raíz (Order)</text>
 
-        <text x="680" y="780" fill="#5b6577" font-size="9" font-family="'Geist', sans-serif"># PK · → referencia</text>
+        <text x="790" y="956" fill="#5b6577" font-size="9" font-family="'Geist', sans-serif"># PK · → referencia</text>
 
-        <text x="840" y="780" fill="#5b6577" font-size="9" font-family="'Geist Mono', monospace" font-weight="600">1 : N</text>
-        <text x="880" y="780" fill="#5b6577" font-size="9" font-family="'Geist', sans-serif">cardinalidad</text>
+        <text x="930" y="956" fill="#5b6577" font-size="9" font-family="'Geist Mono', monospace" font-weight="600">1 : N</text>
+        <text x="970" y="956" fill="#5b6577" font-size="9" font-family="'Geist', sans-serif">cardinalidad</text>
       </svg>
     </div>
 
@@ -387,7 +423,9 @@
         <div class="card-header"><span class="card-dot muted"></span><h3>Sin FKs entre servicios</h3></div>
         <ul>
           <li><code>Order.user_id</code> → <code>users.id</code>: el gateway copia el <code>id</code> del JWT verificado.</li>
+          <li><code>Favorite.userId</code> → <code>users.id</code>: el gateway toma el <code>userId</code> del JWT.</li>
           <li><code>OrderItem.product_id</code> → <code>"Product".id</code>: <code>orders-ms</code> valida por NATS con <code>validateProducts</code>.</li>
+          <li><code>Favorite.productId</code> → <code>"Product".id</code>: FK real en <code>products_db</code> con <code>ON DELETE CASCADE</code>.</li>
           <li>No hay transacciones ni integridad referencial entre bases.</li>
         </ul>
       </div>
@@ -406,7 +444,7 @@
         <ul>
           <li>Todas las PK y referencias son <code>uuid</code> v7 generadas por Prisma.</li>
           <li>Montos en <code>double precision</code> (Prisma <code>Float</code>).</li>
-          <li>Sin seeds; migración baseline <code>20261216150000_init</code> por servicio.</li>
+          <li>Sin seeds; baseline <code>20261216150000_init</code> y migraciones incrementales por servicio.</li>
         </ul>
       </div>
     </div>

@@ -113,14 +113,14 @@ sequenceDiagram
     participant PP as PayPal
     participant N as NATS
 
-    B->>G: POST /api/orders (JWT)
+    B->>G: POST /api/orders (JWT CUSTOMER)
     G->>N: NATS create (orders-ms)
     O->>N: NATS {cmd: validateProducts}
     N->>P: validateProducts
     P-->>O: productos válidos
     O-->>G: orden PENDING
     G-->>B: orden PENDING
-    B->>G: POST /api/payments/create-order (JWT)
+    B->>G: POST /api/payments/create-order (JWT CUSTOMER)
     G->>N: NATS payments.createOrder (payments-ms)
     Y->>PP: crea orden de pago
     Y-->>G: url de pago
@@ -140,7 +140,8 @@ sequenceDiagram
 ```
 
 - Todo el tráfico HTTP del browser (incluidos los pagos) pasa por `client-gateway`; `payments-ms` es solo NATS.
-- `create-order` y `/api/payments/webhooks` requieren JWT; `complete-order` y `payment-notification` son
+- `POST /api/orders` y `POST /api/payments/create-order` requieren JWT con rol `CUSTOMER`; los
+  webhooks (`/api/payments/webhooks`) requieren `ADMIN`; `complete-order` y `payment-notification` son
   `@Public()` (el retorno de PayPal y el webhook no siempre llevan token).
 - El webhook de PayPal requiere una URL pública HTTPS del gateway terminada en `/api` (`BASE_URL`; en
   local suele usarse ngrok apuntando al puerto `3000`).
@@ -173,7 +174,7 @@ fuerza `/setup`; `POST /api/auth/setup` crea el primer usuario.
 
 | Servicio | Endpoints principales |
 | --- | --- |
-| `client-gateway` (`/api`) | `auth`: `POST /auth/register`, `POST /auth/login`, `GET /auth/has-system-user`, `POST /auth/setup`, `GET /auth/verify` · `products`: `POST/GET /products`, `GET/PATCH/DELETE /products/:id` (JWT) · `orders`: `POST/GET /orders`, `GET /orders/status/:status`, `GET/PATCH /orders/:id` (JWT) · `payments`: `POST /payments/create-order` (JWT), `GET /payments/complete-order` (`@Public`), `POST /payments/payment-notification` (webhook PayPal, `@Public`), `POST/GET /payments/webhooks` y `DELETE /payments/webhooks/:id` (JWT) · Swagger en `/api/docs` |
+| `client-gateway` (`/api`) | `auth`: `POST /auth/register`, `POST /auth/login`, `GET /auth/has-system-user`, `POST /auth/setup`, `GET /auth/verify` · `products`: `POST/GET /products`, `GET/PATCH/DELETE /products/:id` (JWT) · `orders`: `POST /orders` (JWT `CUSTOMER`), `GET /orders`, `GET /orders/status/:status`, `GET/PATCH /orders/:id` (JWT) · `payments`: `POST /payments/create-order` (JWT `CUSTOMER`), `GET /payments/complete-order` (`@Public`), `POST /payments/payment-notification` (webhook PayPal, `@Public`), `POST/GET /payments/webhooks` y `DELETE /payments/webhooks/:id` (JWT `ADMIN`) · Swagger en `/api/docs` |
 
 Los microservicios `auth-ms`, `products-ms`, `orders-ms` y `payments-ms` no exponen HTTP: solo consumen NATS.
 
