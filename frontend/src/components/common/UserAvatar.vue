@@ -1,23 +1,45 @@
 <template>
   <span class="user-avatar" :class="`user-avatar--${size}`" aria-hidden="true">
-    {{ initials }}
+    <img
+      v-if="showImage"
+      :src="avatarUrl ?? undefined"
+      alt=""
+      class="user-avatar__image"
+      @error="imageFailed = true"
+    />
+    <span v-else class="user-avatar__initials">{{ initials }}</span>
   </span>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 
 const props = withDefaults(
   defineProps<{
     name?: string;
     email?: string;
-    size?: 'sm' | 'md' | 'lg';
+    avatarUrl?: string | null;
+    size?: 'sm' | 'md' | 'lg' | 'xl';
   }>(),
   {
     name: '',
     email: '',
+    avatarUrl: null,
     size: 'md',
   },
+);
+
+const imageFailed = ref(false);
+
+watch(
+  () => props.avatarUrl,
+  () => {
+    imageFailed.value = false;
+  },
+);
+
+const showImage = computed(
+  () => Boolean(props.avatarUrl) && !imageFailed.value,
 );
 
 const initials = computed(() => {
@@ -42,12 +64,20 @@ const initials = computed(() => {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  overflow: hidden;
   border-radius: 50%;
   background: #e2e8f0;
   color: #1a1a2e;
   font-weight: 700;
   letter-spacing: 0.02em;
   user-select: none;
+}
+
+.user-avatar__image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .user-avatar--sm {
@@ -66,5 +96,11 @@ const initials = computed(() => {
   width: 40px;
   height: 40px;
   font-size: 0.875rem;
+}
+
+.user-avatar--xl {
+  width: 72px;
+  height: 72px;
+  font-size: 1.25rem;
 }
 </style>

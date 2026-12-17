@@ -12,7 +12,7 @@ PostgreSQL (`auth_db`, `products_db`, `orders_db`) y todas las claves son **UUID
 
 | Base | Entidad / tabla | Rol | Detalle |
 | --- | --- | --- | --- |
-| `auth_db` | `User` → `users` | Usuario de la aplicación con rol `ADMIN`/`CUSTOMER` | [auth-db.md](databases/auth-db.md) |
+| `auth_db` | `User` → `users` | Usuario de la aplicación con rol `ADMIN`/`CUSTOMER` y avatar opcional (`avatar_id`, `avatar_key`, `avatar_original_key`, `avatar_status`) | [auth-db.md](databases/auth-db.md) |
 | `auth_db` | `Session` → `sessions` | Sesión de usuario con hash del token y expiración/revocación | [auth-db.md](databases/auth-db.md) |
 | `products_db` | `Product` → `"Product"` | Catálogo, stock y disponibilidad | [products-db.md](databases/products-db.md) |
 | `products_db` | `Favorite` → `"Favorite"` | Favoritos por usuario (referencia lógica a `users`) | [products-db.md](databases/products-db.md) |
@@ -51,5 +51,6 @@ PostgreSQL (`auth_db`, `products_db`, `orders_db`) y todas las claves son **UUID
   (único), `sessions_user_id_idx` y `sessions_expires_at_idx`; no hay índices sobre
   `orders.user_id`, `orders_has_items.product_id` ni `orders_has_items.order_id`.
 - **Montos:** `double precision` (Prisma `Float`) en todas las tablas.
-- **Migraciones:** baseline `20261216150000_init` por servicio más `add_user_role`, `add_favorites` y
-  `add_sessions`; sin `migrate down` ni seeds.
+- **Migraciones:** baseline `20261216150000_init` por servicio más `add_user_role`, `add_favorites`,
+  `add_sessions` y `add_user_avatar`; sin `migrate down` ni seeds. Los binarios de avatares viven en S3
+  (`users/*`), la DB solo guarda keys y estado.

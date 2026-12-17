@@ -70,6 +70,17 @@ variable "webp_quality" {
   }
 }
 
+variable "sqs_visibility_timeout_seconds" {
+  description = "Timeout de visibilidad de la cola SQS principal en segundos. Conviene que sea mayor al timeout de la Lambda (60 s); en dev un valor corto acelera reintentos y DLQ."
+  type        = number
+  default     = 360
+
+  validation {
+    condition     = var.sqs_visibility_timeout_seconds >= 0 && var.sqs_visibility_timeout_seconds <= 43200
+    error_message = "sqs_visibility_timeout_seconds debe estar entre 0 y 43200."
+  }
+}
+
 variable "force_destroy" {
   description = "Permite destruir el bucket aunque contenga objetos. Usar solo en entornos no productivos."
   type        = bool

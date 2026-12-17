@@ -112,4 +112,33 @@ export class AvatarsController {
       throw new RpcException(error);
     }
   }
+
+  @Post('refresh')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Reconciliar el estado de mi avatar',
+    description:
+      'Si el avatar está en PROCESSING, verifica en S3 si la Lambda ya generó el WebP y lo marca READY. Sirve cuando el callback de la Lambda se perdió. Requiere cookie de sesión y token CSRF.',
+  })
+  @ApiOkResponse({
+    description: 'Usuario actualizado (READY si el WebP ya existía)',
+    type: UserResponseDto,
+  })
+  @ApiUnauthorizedResponse({
+    description: 'Sesión inválida o ausente',
+    type: ErrorResponseDto,
+  })
+  @ApiForbiddenResponse({
+    description: 'Token CSRF inválido o ausente',
+    type: ErrorResponseDto,
+  })
+  async refreshAvatar(@User() user: CurrentUser) {
+    try {
+      return await firstValueFrom(
+        this.client.send('avatars.refresh', { userId: user.id }),
+      );
+    } catch (error) {
+      throw new RpcException(error);
+    }
+  }
 }

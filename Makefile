@@ -59,6 +59,10 @@ TF_BOOTSTRAP := $(TF_DIR)/bootstrap/state
 TF_DEV := $(TF_DIR)/environments/dev
 TF_PROD := $(TF_DIR)/environments/prod
 
+# Túnel local para que la Lambda de AWS llame al client-gateway en dev.
+CLOUDFLARED ?= $(shell command -v cloudflared 2>/dev/null || echo $(HOME)/bin/cloudflared)
+GATEWAY_PORT ?= 3000
+
 
 # ==============================================================================
 # AYUDA
@@ -401,6 +405,29 @@ tf-destroy-prod: ## Destruye los recursos de prod (exige CONFIRM=prod)
 
 
 # ==============================================================================
+# TÚNEL LOCAL (callback de Lambda → client-gateway)
+# ==============================================================================
+# En dev la Lambda corre en AWS y necesita una URL pública HTTPS para llamar
+# al gateway local (PATCH /api/internal/avatars/{id}/processed). cloudflared
+# imprime una URL https://*.trycloudflare.com; hay que pegarla en
+# infra/terraform/environments/dev/terraform.tfvars (backend_api_url) y aplicar
+# Terraform. Si la URL cambia, repetir el proceso.
+# ==============================================================================
+
+##@ Túnel local (callback Lambda)
+
+tunnel: ## Abre el túnel de cloudflared al gateway local (:3000) para el callback de la Lambda
+	@command -v $(CLOUDFLARED) >/dev/null 2>&1 || { echo "✖ No se encontró $(CLOUDFLARED). Instalá cloudflared o pasá CLOUDFLARED=/ruta/a/cloudflared." >&2; exit 1; }
+	@curl -fsS -m 2 http://localhost:$(GATEWAY_PORT)/api/auth/has-system-user >/dev/null 2>&1 \
+		|| echo "AVISO: client-gateway no responde en :$(GATEWAY_PORT); levantá la app con make dev antes de subir fotos."
+	@echo "1) Copiá la URL https://*.trycloudflare.com que imprime cloudflared."
+	@echo "2) Pegala en $(TF_DEV)/terraform.tfvars como backend_api_url (SIN /api)."
+	@echo "3) Corré: make tf-plan-dev && make tf-apply-dev (actualiza la Lambda con esa URL)."
+	@echo "4) Si la URL del túnel cambia, repetí 2 y 3. Si el callback falla, el avatar queda PROCESSING hasta el reintento (90 s en dev)."
+	$(CLOUDFLARED) tunnel --url http://localhost:$(GATEWAY_PORT)
+
+
+# ==============================================================================
 # LIMPIEZA
 # ==============================================================================
 
@@ -437,4 +464,5 @@ clean-all: clean clean-deps ## Ejecuta clean y clean-deps
 	tf-bootstrap-plan tf-bootstrap-apply \
 	tf-init-dev tf-init-reconfigure-dev tf-plan-dev tf-apply-dev tf-output-dev tf-destroy-dev \
 	tf-init-prod tf-init-reconfigure-prod tf-plan-prod tf-apply-prod tf-output-prod tf-destroy-prod \
+	tunnel \
 	clean clean-deps clean-all

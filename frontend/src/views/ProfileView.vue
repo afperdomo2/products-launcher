@@ -12,6 +12,14 @@
     <div v-if="isPending && !user" class="loading">Cargando perfil...</div>
 
     <div v-else-if="user" class="profile-grid">
+      <section class="profile-card profile-card--avatar">
+        <h2 class="profile-card__title">Foto de perfil</h2>
+        <AvatarUploadForm
+          :user="user"
+          :processing-timed-out="avatarProcessingTimedOut"
+        />
+      </section>
+
       <section class="profile-card">
         <h2 class="profile-card__title">Datos personales</h2>
         <ProfileDataForm
@@ -62,13 +70,20 @@ import type { ProfileFormData } from '@/validations/schemas';
 import type { ChangePasswordDto } from '@/types';
 import PageHeader from '@/components/common/PageHeader.vue';
 import BaseBadge from '@/components/ui/BaseBadge.vue';
+import AvatarUploadForm from '@/components/profile/AvatarUploadForm.vue';
 import ProfileDataForm from '@/components/profile/ProfileDataForm.vue';
 import ChangePasswordForm from '@/components/profile/ChangePasswordForm.vue';
 
 const toast = useToast();
 const passwordForm = ref<InstanceType<typeof ChangePasswordForm> | null>(null);
 
-const { data: user, isPending, isError, error } = useMeQuery();
+const {
+  data: user,
+  isPending,
+  isError,
+  error,
+  avatarProcessingTimedOut,
+} = useMeQuery();
 const {
   mutateAsync: updateProfile,
   isPending: savingProfile,
@@ -158,6 +173,10 @@ function formatDate(value?: string) {
   border-radius: 12px;
   padding: 1.5rem;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+}
+
+.profile-card--avatar {
+  grid-column: 1 / -1;
 }
 
 .profile-card__title {

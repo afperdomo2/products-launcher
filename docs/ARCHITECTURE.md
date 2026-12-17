@@ -4,9 +4,10 @@ Monorepo **pnpm** con microservicios **NestJS** comunicados por **NATS** y una S
 Solo `client-gateway` expone HTTP; el resto consume mensajes NATS y los servicios con datos (auth,
 products, orders) persisten en su propia base.
 
-> **Estado:** hoy existe únicamente el **entorno de desarrollo local**. Staging y producción están
-> **pendientes (a futuro)** y se desplegarán en **AWS (ECS + ECR + Terraform)**; ver [sección 8](#destino-aws).
-> El diagrama y las decisiones actuales buscan no generar deuda al migrar.
+> **Estado:** las apps corren en el **entorno de desarrollo local** y existe infraestructura **AWS dev**
+> en Terraform (`infra/terraform/environments/dev`) para el procesamiento de imágenes (S3, SQS, Lambda y
+> CloudWatch). Staging y producción con la app en **AWS (ECS + ECR + Terraform)** están **pendientes (a
+> futuro)**; ver [sección 8](#destino-aws).
 
 ---
 
@@ -21,7 +22,7 @@ products, orders) persisten en su propia base.
 
 | Entorno | Estado | Dónde corre | Cómo se opera |
 | --- | --- | --- | --- |
-| **Desarrollo local** | Activo | Apps nativas en el host (watch/debug) + NATS y PostgreSQL (3 bases) en Docker | `make infra-up` + `make dev` / `make dev-<app>` / `make frontend-dev` |
+| **Desarrollo local** | Activo | Apps nativas en el host (watch/debug) + NATS y PostgreSQL (3 bases) en Docker + AWS dev de imágenes (S3/SQS/Lambda) | `make infra-up` + `make dev` / `make dev-<app>` / `make frontend-dev`; `make tunnel` para el callback de la Lambda |
 | **Staging** | **Pendiente (a futuro)** | AWS ECS + ECR + Terraform | A definir (ver [sección 8](#destino-aws)) |
 | **Producción** | **Pendiente (a futuro)** | AWS ECS + ECR + Terraform | A definir (ver [sección 8](#destino-aws)) |
 
@@ -34,6 +35,9 @@ products, orders) persisten en su propia base.
   Auth, products y orders usan PostgreSQL con IDs UUID v7.
 - **Docker (`docker-compose.dev.yaml`, solo infraestructura):** NATS (`:4222` / monitor `:8222`) y
   PostgreSQL (`:5432`, una instancia con `orders_db`, `products_db` y `auth_db`, un usuario por base).
+- **AWS dev (Terraform):** bucket S3 de uploads (`users/*`), cola SQS + DLQ, Lambda de procesamiento
+  WebP y CloudWatch (logs, métricas y alarmas). La Lambda avisa al gateway local mediante el túnel de
+  Cloudflare (`make tunnel`); ver [3.5 Avatares e imágenes](#3.5-avatares-e-imagenes).
 - **Flujo principal:** el browser entra al frontend, Vite proxea `/api` al gateway y este habla con todos
   los microservicios (incluido `payments-ms`) por NATS; `payments-ms` llama a la API sandbox de PayPal
   y PayPal le envía el webhook a través del gateway.
@@ -64,11 +68,11 @@ products, orders) persisten en su propia base.
 | Ruta | Rol | Transporte / HTTP | Persistencia | Swagger |
 | --- | --- | --- | --- | --- |
 | `apps/client-gateway` | BFF/API REST `/api`; valida la sesión de la cookie `HttpOnly` delegando en `auth-ms` (`SessionAuthGuard` → `auth.verify.user`), aplica `RolesGuard`/`CsrfGuard`, adjunta `user` y mapea `RpcException` a HTTP con `RpcCustomExceptionFilter` | HTTP `:3000` (`PORT`) | — | `/api/docs` |
-| `apps/auth-ms` | Registro/login, setup del primer usuario y sesiones opacas en `users` + `sessions` (hash SHA-256, TTL deslizante 7 días, máximo 30) | Solo NATS | PostgreSQL + Prisma (`@prisma/auth-client`, tablas `users` y `sessions`, `email` único) | — |
+| `apps/auth-ms` | Registro/login, setup del primer usuario, sesiones opacas en `users` + `sessions` (hash SHA-256, TTL deslizante 7 días, máximo 30) y avatares (presigned, confirm, callback interno y reconciliación) | Solo NATS (+ S3 para avatares) | PostgreSQL + Prisma (`@prisma/auth-client`, tablas `users` y `sessions`, `email` único; campos de avatar en `users`) | — |
 | `apps/products-ms` | CRUD de productos y validación de disponibilidad/stock para órdenes (sin auto-seed) | Solo NATS | PostgreSQL + Prisma (`@prisma/products-client`, tabla `Product`) | — |
 | `apps/orders-ms` | Creación/gestión de órdenes, ítems y `PaidOrder`; escucha eventos de pago | Solo NATS (+ evento) | PostgreSQL + Prisma (`@prisma/orders-client`) | — |
 | `apps/payments-ms` | Microservicio NATS: crea órdenes en PayPal, captura pagos, procesa el webhook y CRUD de webhooks; expone su API a través del gateway | Solo NATS | — | — (Swagger en el gateway) |
-| `frontend` | SPA Vue 3 + TanStack Query + Pinia + Vue Router; clientes axios en `src/api`; sesión con cookie `HttpOnly` (sin token en `localStorage`) y header CSRF automático | Vite `:3010` dev; imagen `nginx:alpine` `:80` (futuro ECS) | — | — |
+| `frontend` | SPA Vue 3 + TanStack Query + Pinia + Vue Router; clientes axios en `src/api`; sesión con cookie `HttpOnly` (sin token en `localStorage`) y header CSRF automático; perfil con foto/avatar y captura por cámara | Vite `:3010` dev; imagen `nginx:alpine` `:80` (futuro ECS) | — | — |
 
 ### Librerías compartidas
 
@@ -93,7 +97,7 @@ Los patrones no son uniformes entre servicios (importante al agregar mensajes nu
 
 | Servicio | Patrones |
 | --- | --- |
-| `auth-ms` | `authRegister`, `auth.setup`, `auth.hasSystemUser`, `auth.login.user`, `auth.verify.user` (el token viaja como string) |
+| `auth-ms` | `authRegister`, `auth.setup`, `auth.hasSystemUser`, `auth.login.user`, `auth.verify.user` (el token de sesión viaja como string); avatares: `avatars.presign`, `avatars.confirm`, `avatars.processed`, `avatars.refresh` |
 | `products-ms` | Objetos `{ cmd: 'create' \| 'findAll' \| 'findOne' \| 'update' \| 'remove' \| 'validateProducts' }` |
 | `orders-ms` | `'create'`, `'findAll'`, `'findOne'`, `'changeStatus'`; evento `@EventPattern('payment.created')` |
 | `payments-ms` | Mensajes `'create.order'` (para `orders-ms`), `'payments.createOrder'`, `'payments.captureOrder'`, `'payments.paymentNotification'`, `'payments.createWebhook'`, `'payments.getWebhooks'`, `'payments.deleteWebhook'` (para el gateway); emite `'payment.created'` hacia `orders-ms` |
@@ -174,9 +178,80 @@ fuerza `/setup`; `POST /api/auth/setup` crea el primer usuario.
 
 | Servicio | Endpoints principales |
 | --- | --- |
-| `client-gateway` (`/api`) | `auth`: `POST /auth/register`, `POST /auth/login`, `GET /auth/has-system-user`, `POST /auth/setup`, `POST /auth/logout` · `products`: `POST/GET /products`, `GET/PATCH/DELETE /products/:id` (sesión) · `orders`: `POST /orders` (sesión `CUSTOMER`), `GET /orders`, `GET /orders/status/:status`, `GET/PATCH /orders/:id` (sesión) · `payments`: `POST /payments/create-order` (sesión `CUSTOMER`), `GET /payments/complete-order` (`@Public`), `POST /payments/payment-notification` (webhook PayPal, `@Public`), `POST/GET /payments/webhooks` y `DELETE /payments/webhooks/:id` (sesión `ADMIN`) · Swagger en `/api/docs` |
+| `client-gateway` (`/api`) | `auth`: `POST /auth/register`, `POST /auth/login`, `GET /auth/has-system-user`, `POST /auth/setup`, `POST /auth/logout` · `products`: `POST/GET /products`, `GET/PATCH/DELETE /products/:id` (sesión) · `orders`: `POST /orders` (sesión `CUSTOMER`), `GET /orders`, `GET /orders/status/:status`, `GET/PATCH /orders/:id` (sesión) · `payments`: `POST /payments/create-order` (sesión `CUSTOMER`), `GET /payments/complete-order` (`@Public`), `POST /payments/payment-notification` (webhook PayPal, `@Public`), `POST/GET /payments/webhooks` y `DELETE /payments/webhooks/:id` (sesión `ADMIN`) · `avatars`: `POST /users/me/avatar/presigned`, `POST /users/me/avatar/confirm`, `POST /users/me/avatar/refresh` (sesión + CSRF), `PATCH /internal/avatars/:avatarId/processed` (interno con `X-Internal-Api-Key`) · Swagger en `/api/docs` |
 
 Los microservicios `auth-ms`, `products-ms`, `orders-ms` y `payments-ms` no exponen HTTP: solo consumen NATS.
+
+### 3.5 Avatares e imágenes (S3 + SQS + Lambda)
+
+El bucket `afperdomocorp-products-launcher-dev-uploads` (Terraform dev) usa prefijos por tipo de
+asset: `users/*` para avatares y `products/*` reservado para fotos de productos. La lectura pública se
+limita a `users/*`; la escritura entra por URLs prefirmadas o por la Lambda. Ver
+[ADR 0013](adr/0013-avatares-s3-lambda-webp.md).
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant FE as SPA Vue (/profile)
+    participant G as client-gateway
+    participant A as auth-ms
+    participant S3 as S3 users/*
+    participant Q as SQS + DLQ
+    participant L as Lambda (sharp)
+    participant CW as CloudWatch
+
+    FE->>G: POST /api/users/me/avatar/presigned (sesión + CSRF)
+    G->>A: NATS avatars.presign
+    A->>A: valida JPG/PNG/WEBP y content-type; genera avatarId UUID v7
+    A-->>FE: { avatarId, fileKey, uploadUrl } (PUT firmado 15 min)
+    FE->>S3: PUT directo (sin cookies) original
+    S3->>Q: ObjectCreated users/*-original.*
+    FE->>G: POST /api/users/me/avatar/confirm
+    G->>A: NATS avatars.confirm
+    A->>S3: HeadObject original (existe, ≤ 5 MB, tipo)
+    A->>A: users.avatarStatus = PROCESSING (guarda originalKey)
+    Q->>L: trigger (batch_size=1)
+    L->>S3: GET original → sharp → PUT users/{userId}/img-{avatarId}-avatar.webp
+    L->>CW: logs/métricas; errores → reintentos SQS → DLQ
+    L->>G: PATCH /api/internal/avatars/{avatarId}/processed (X-Internal-Api-Key, túnel en dev)
+    G->>A: NATS avatars.processed
+    A->>A: valida avatarKey; avatarStatus = READY; borra avatar anterior
+    FE->>G: GET /api/auth/me (polling cada 2 s, timeout 30 s)
+    FE->>G: POST /api/users/me/avatar/refresh si venció el timeout
+    G->>A: NATS avatars.refresh
+    A->>S3: HeadObject avatar.webp → si existe, marca READY
+```
+
+- **Validaciones:** JPG/PNG/WEBP con `Content-Type` coherente, archivo no vacío y ≤ 5 MB. El frontend
+  valida antes de pedir la URL y el gateway/auth-ms validan DTOs y `HeadObject`. La cámara captura un
+  JPEG 512×512 en el navegador y sigue el mismo flujo.
+- **Variante única:** un solo `avatar.webp` de 256×256 (`fit: cover`, `.rotate()`, calidad 80). A
+  diferencia de Bodegatech, que genera `thumb` 200px y `medium` 800px para productos, un avatar se
+  muestra a 28–72px y no necesita dos variantes.
+- **Estados (`users.avatar_status`):** `NULL` (sin foto), `PROCESSING` (original confirmado, esperando
+  WebP) y `READY`. La API devuelve `avatarUrl` (pública) y `avatarStatus`, nunca las keys internas.
+- **Permisos:** `presigned`, `confirm` y `refresh` requieren cookie de sesión `HttpOnly` y `X-CSRF-Token`
+  en las mutaciones; cualquier usuario autenticado opera solo sobre su propio `userId` tomado de la
+  sesión. El callback `PATCH /api/internal/avatars/{avatarId}/processed` está marcado `@Public()`
+  (saltea sesión, roles y CSRF porque lo llama la Lambda) y exige `X-Internal-Api-Key` validada en
+  tiempo constante por `InternalApiKeyGuard`.
+- **Carrera callback/confirm:** si la Lambda termina antes del `confirm`, el callback se ignora porque
+  el `avatarId` aún no está guardado; el `confirm` verifica con `HeadObject` si el WebP ya existe y lo
+  marca `READY` en el acto.
+- **Callback perdido / túnel caído:** la Lambda igual genera el WebP en S3, pero el avatar queda
+  `PROCESSING`; el frontend muestra el aviso a los 30 s y el botón **Actualizar estado** llama a
+  `POST /api/users/me/avatar/refresh`, que reconcilia contra S3 y marca `READY` si el archivo existe.
+  En dev el `visibility_timeout` de SQS es 90 s y, si el problema persiste, se puede subir otra foto.
+- **Dev local:** la Lambda en AWS necesita una URL pública para el callback. `make tunnel` abre
+  `cloudflared` hacia `http://localhost:3000` e imprime las instrucciones: pegar la URL en
+  `backend_api_url` de `infra/terraform/environments/dev/terraform.tfvars` (sin `/api`) y correr
+  `make tf-plan-dev && make tf-apply-dev`. Si la URL cambia, repetir. El bucket CORS permite el origen
+  `http://localhost:3010`.
+- **Operación:** logs en `/aws/lambda/products-launcher-dev-image-processor` (retención 14 días),
+  métricas custom `ProductsLauncher/ImageProcessing` (`ImageProcessingSuccess`/`ImageProcessingError`),
+  4 alarmas CloudWatch (DLQ, errores de Lambda, duración p95 y backlog) y topic SNS opcional
+  (`alarm_emails`, vacío en dev). No hay dashboard de CloudWatch propio; el detalle operativo está en
+  [`RUNBOOK.md`](../RUNBOOK.md).
 
 ---
 
@@ -189,8 +264,8 @@ Cada app valida sus variables con Joi al importar `envs.config.ts`. Las apps car
 
 | App | Variables requeridas por su schema | Notas |
 | --- | --- | --- |
-| `client-gateway` | `PORT`, `NATS_SERVERS`; opcionales `SESSION_COOKIE_NAME`, `COOKIE_SECURE`, `SESSION_COOKIE_MAX_AGE_DAYS` | `PORT` es el puerto HTTP; cookie `Secure` por defecto en producción |
-| `auth-ms` | `PORT`, `NATS_SERVERS`, `DATABASE_URL`; opcionales `SESSION_TTL_DAYS` (7), `SESSION_MAX_DAYS` (30) | `DATABASE_URL` = PostgreSQL (`auth_db`) |
+| `client-gateway` | `PORT`, `NATS_SERVERS`, `INTERNAL_API_KEY`; opcionales `SESSION_COOKIE_NAME`, `COOKIE_SECURE`, `SESSION_COOKIE_MAX_AGE_DAYS` | `PORT` es el puerto HTTP; cookie `Secure` por defecto en producción; `INTERNAL_API_KEY` protege el callback interno de la Lambda |
+| `auth-ms` | `PORT`, `NATS_SERVERS`, `DATABASE_URL`, `AWS_REGION`, `AWS_S3_BUCKET_NAME`, `AWS_S3_PUBLIC_URL`; opcionales `SESSION_TTL_DAYS` (7), `SESSION_MAX_DAYS` (30), `AWS_S3_PRESIGNED_EXPIRATION` (15 min) | `DATABASE_URL` = PostgreSQL (`auth_db`); credenciales AWS por cadena por defecto del SDK (en local exportar `aws configure export-credentials`) |
 | `products-ms` | `PORT`, `DATABASE_URL`, `NATS_SERVERS` | `DATABASE_URL` = PostgreSQL (`products_db`) |
 | `orders-ms` | `PORT`, `DATABASE_URL`, `NATS_SERVERS` | `DATABASE_URL` = PostgreSQL (`orders_db`) |
 | `payments-ms` | `PORT`, `NATS_SERVERS`, `BASE_URL`, `FRONTEND_RETURN_URL`, `FRONTEND_CANCEL_URL`, `PAYPAL_BASE_URL`, `PAYPAL_CLIENT_ID`, `PAYPAL_SECRET` | `BASE_URL` debe ser la URL pública HTTPS del gateway terminada en `/api` para el webhook |
@@ -201,9 +276,12 @@ Cada app valida sus variables con Joi al importar `envs.config.ts`. Las apps car
   `NATS_SERVERS` en cualquier proceso que importe `@app/config` (por ejemplo `NatsModule`).
 - Las variables `VITE_*` son **build-time**: Vite las embebe en el bundle al compilar el frontend. Ya no
   hay URL de pagos build-time (`VITE_PAYMENTS_URL` se eliminó): todo pasa por `/api`.
-- En `.env.example` las credenciales manuales están **vacías** a propósito: `PAYPAL_CLIENT_ID` /
-  `PAYPAL_SECRET` se cargan manualmente. `make env-dev`
-  copia `.env.example` → `.env` y `frontend/.env.example` → `frontend/.env` sin sobrescribir.
+- En `.env.example` las credenciales manuales y los valores del bucket están **vacíos** a propósito
+  (`PAYPAL_CLIENT_ID`, `PAYPAL_SECRET`, `AWS_S3_BUCKET_NAME`, `AWS_S3_PUBLIC_URL`,
+  `INTERNAL_API_KEY`). En dev los scripts `start:dev:auth-ms` y `start:dev:client-gateway` fijan
+  defaults locales para las variables de avatar; se pueden sobreescribir exportándolas en la shell.
+  `make env-dev` copia `.env.example` → `.env` y `frontend/.env.example` → `frontend/.env` sin
+  sobrescribir.
 
 ### 4.2 Cómo se resuelven por entorno
 
@@ -264,10 +342,13 @@ make infra-down                 # conserva volúmenes; infra-down-v los borra (b
 | Builds | `build`, `build-all`, `build-auth-ms`, `build-client-gateway`, `build-orders-ms`, `build-payments-ms`, `build-products-ms`, `frontend-build` |
 | Calidad | `lint`, `format`, `frontend-lint`, `frontend-format`, `test`, `test-watch`, `test-cov`, `test-file` |
 | Prisma | `db-migrate-deploy`, `prisma-generate`, `prisma-generate-orders-ms`, `prisma-generate-products-ms`, `prisma-generate-auth-ms`, `db-orders-*`, `db-products-*`, `db-auth-*` (migrate dev/deploy/status/reset/studio) |
+| Terraform (AWS dev) | `tf-fmt`, `tf-fmt-check`, `tf-validate`, `tf-bootstrap-plan`, `tf-bootstrap-apply`, `tf-init-dev`, `tf-plan-dev`, `tf-apply-dev`, `tf-output-dev`, `tf-destroy-dev` |
+| Túnel local | `tunnel` — abre `cloudflared` hacia `http://localhost:3000` para el callback de la Lambda e imprime dónde pegar la URL |
 | Limpieza | `clean`, `clean-deps`, `clean-all` |
 
 `make help` lista todos con su descripción. Variables sobreescribibles: `SERVICE`, `PNPM`,
-`DOCKER_COMPOSE`, `ORDERS_DATABASE_URL`, `PRODUCTS_DATABASE_URL` y `AUTH_DATABASE_URL`.
+`DOCKER_COMPOSE`, `ORDERS_DATABASE_URL`, `PRODUCTS_DATABASE_URL`, `AUTH_DATABASE_URL`, `TF` y
+`CLOUDFLARED`/`GATEWAY_PORT` para el túnel.
 
 ### 5.4 Notas rápidas
 
@@ -414,12 +495,12 @@ flowchart TB
 
 | Tema | Estado actual | Acción futura |
 | --- | --- | --- |
-| Terraform / CI-CD | No existe infraestructura como código ni pipeline en el repo | Crear módulos Terraform (red, ALB, ECR, ECS, IAM, secretos, DBs) y workflow de build/push a ECR |
+| Terraform / CI-CD | Existe Terraform **solo para dev de imágenes** (`infra/terraform`: state remoto S3, bucket, SQS/DLQ, Lambda, CloudWatch); no hay Terraform de ECS/ECR/RDS ni CI/CD | Crear módulos Terraform (red, ALB, ECR, ECS, IAM, secretos, DBs), root `prod` y workflow de build/push a ECR |
 | Healthchecks ALB/ECS | No existen endpoints `/health` en el gateway | Agregar endpoint de salud HTTP y configurar `healthCheck` de ALB y ECS |
 | Migraciones (3 servicios) | El `CMD` de orders/auth/products ejecuta `prisma migrate deploy` al arrancar cada task | Mover a una task one-off en el pipeline de deploy para evitar carreras con múltiples tasks |
 | RDS PostgreSQL | En dev, un contenedor con 3 bases; en AWS, pendiente | Una instancia RDS PostgreSQL (Single-AZ para lab) con `orders_db`, `products_db` y `auth_db` y 3 usuarios; privada, SG solo desde ECS. Al terminar el lab, snapshot y borrar (detener RDS se reinicia a los 7 días) |
 | NATS | Contenedor en `docker-compose.dev.yaml` | Definir NATS gestionado/en ECS con Service Connect o reemplazo por SNS/SQS (implica cambiar patrones NATS) |
-| Observabilidad | `Logger` de Nest a stdout/stderr | Enviar logs a CloudWatch Logs; agregar métricas/trazas si se requiere |
+| Observabilidad | `Logger` de Nest a stdout/stderr; en dev de imágenes hay log group, métricas y alarmas CloudWatch/SNS sin dashboard propio | Enviar logs de la app a CloudWatch Logs; agregar métricas/trazas y dashboard si se requiere |
 | Secretos | `.env` local (nunca en imágenes) | Secrets Manager/SSM + IAM least privilege; `.dockerignore` ya bloquea `.env*` en builds |
 | Frontend build-time | `VITE_*` embebidas | Definir estrategia por entorno (build por ambiente o config runtime) |
 
@@ -466,8 +547,10 @@ flowchart TB
 - `docker/postgres/init/01-databases.sql` — crea `orders_db`, `products_db`, `auth_db` y sus usuarios al inicializar el volumen local.
 - `.env.example` y `frontend/.env.example` — plantillas de variables para desarrollo local (credenciales manuales vacías).
 - `scripts/dev.mjs` — lanzador en paralelo de servicios de desarrollo (`pnpm dev`).
-- `docs/diagrams/development-environment.html` — fuente autocontenida del diagrama del entorno de desarrollo;
+- `docs/diagrams/development-environment.html` — fuente autocontenida del diagrama del entorno de desarrollo y AWS dev de imágenes;
   `development-environment.png` y `development-environment-dark.png` — variantes claro/oscuro.
+- `docs/adr/0013-avatares-s3-lambda-webp.md` — decisión del flujo de avatares (S3, Lambda, reconciliación).
+- `infra/terraform/README.md` y `infra/terraform/modules/image-processing/README.md` — infraestructura AWS dev y módulo de imágenes; `make tunnel` para el callback local.
 - `docs/diagrams/database-mer.html` y `database-mer.png` — diagrama entidad-relación de las tres bases.
 - `docs/databases/README.md` y `docs/databases/*.md` — documentación de `auth_db`, `products_db` y `orders_db`.
 - `docs/DATABASE_MER.md` — resumen del modelo entidad-relación y relaciones entre bases.

@@ -56,7 +56,12 @@
 
       <div v-if="isAuthenticated" class="app-navbar__mobile-account">
         <div class="mobile-account__identity">
-          <UserAvatar :name="user?.name" :email="user?.email" size="lg" />
+          <UserAvatar
+            :name="user?.name"
+            :email="user?.email"
+            :avatar-url="user?.avatarUrl"
+            size="lg"
+          />
           <div class="mobile-account__text">
             <span class="mobile-account__name">{{ user?.name }}</span>
             <span class="mobile-account__email">{{ user?.email }}</span>
@@ -154,7 +159,12 @@
           aria-controls="account-menu"
           @click="toggleAccountMenu"
         >
-          <UserAvatar :name="user?.name" :email="user?.email" size="md" />
+          <UserAvatar
+            :name="user?.name"
+            :email="user?.email"
+            :avatar-url="user?.avatarUrl"
+            size="md"
+          />
           <span class="account-trigger__name">{{ user?.name }}</span>
           <IconChevronDown
             class="account-trigger__chevron"
@@ -172,7 +182,12 @@
           role="menu"
         >
           <div class="account-menu__header">
-            <UserAvatar :name="user?.name" :email="user?.email" size="lg" />
+            <UserAvatar
+              :name="user?.name"
+              :email="user?.email"
+              :avatar-url="user?.avatarUrl"
+              size="lg"
+            />
             <div class="account-menu__identity">
               <span class="account-menu__name">{{ user?.name }}</span>
               <span class="account-menu__email">{{ user?.email }}</span>

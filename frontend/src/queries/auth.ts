@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
+import { onScopeDispose, ref, watch } from 'vue';
 import { authApi } from '@/api/auth';
 import { favoritesApi } from '@/api/favorites';
 import { useAuthStore } from '@/stores/auth';
@@ -24,14 +25,71 @@ export interface RegisterVariables {
 
 export type SetupVariables = RegisterVariables;
 
-export function useMeQuery() {
-  const authStore = useAuthStore();
+export const AVATAR_PROCESSING_TIMEOUT_MS = 30_000;
 
-  return useQuery(() => ({
-    queryKey: authKeys.me,
-    queryFn: () => authApi.me(),
-    enabled: authStore.isAuthenticated(),
-  }));
+export interface UseMeQueryOptions {
+  pollAvatarProcessing?: boolean;
+  processingTimeoutMs?: number;
+}
+
+export function useMeQuery(options: UseMeQueryOptions = {}) {
+  const authStore = useAuthStore();
+  const pollAvatarProcessing = options.pollAvatarProcessing ?? true;
+  const processingTimeoutMs =
+    options.processingTimeoutMs ?? AVATAR_PROCESSING_TIMEOUT_MS;
+  const processingTimedOut = ref(false);
+  let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
+
+  const query = useQuery(() => {
+    const timedOut = processingTimedOut.value;
+    return {
+      queryKey: authKeys.me,
+      queryFn: () => authApi.me(),
+      enabled: authStore.isAuthenticated(),
+      // Mientras la Lambda procesa el avatar, refresca el usuario hasta READY
+      // o hasta que venza el tiempo máximo de espera.
+      refetchInterval: (currentQuery) => {
+        if (!pollAvatarProcessing || timedOut) return false;
+        return currentQuery.state.data?.avatarStatus === 'PROCESSING'
+          ? 2000
+          : false;
+      },
+    };
+  });
+
+  function clearProcessingTimer() {
+    if (timeoutHandle !== null) {
+      clearTimeout(timeoutHandle);
+      timeoutHandle = null;
+    }
+  }
+
+  function startProcessingTimer() {
+    clearProcessingTimer();
+    processingTimedOut.value = false;
+    if (!pollAvatarProcessing) return;
+    if (query.data.value?.avatarStatus !== 'PROCESSING') return;
+
+    timeoutHandle = setTimeout(() => {
+      timeoutHandle = null;
+      processingTimedOut.value = true;
+    }, processingTimeoutMs);
+  }
+
+  watch(
+    [() => query.data.value?.avatarStatus, () => query.data.value?.updatedAt],
+    () => {
+      startProcessingTimer();
+    },
+    { immediate: true },
+  );
+
+  onScopeDispose(clearProcessingTimer);
+
+  return {
+    ...query,
+    avatarProcessingTimedOut: processingTimedOut,
+  };
 }
 
 export function useLoginMutation() {

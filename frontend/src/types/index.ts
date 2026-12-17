@@ -1,12 +1,31 @@
 export type Role = 'ADMIN' | 'CUSTOMER';
+export type AvatarStatus = 'PROCESSING' | 'READY';
 
 export interface User {
   id: string;
   email: string;
   name: string;
   role: Role;
+  avatarUrl?: string | null;
+  avatarStatus?: AvatarStatus | null;
   createdAt?: string;
   updatedAt?: string;
+}
+
+export interface PresignedAvatarDto {
+  fileName: string;
+  contentType: string;
+}
+
+export interface PresignedAvatarResponse {
+  avatarId: string;
+  fileKey: string;
+  uploadUrl: string;
+}
+
+export interface ConfirmAvatarDto {
+  avatarId: string;
+  fileKey: string;
 }
 
 export interface CreateUserDto {

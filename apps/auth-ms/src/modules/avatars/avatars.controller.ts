@@ -6,6 +6,7 @@ import {
   ConfirmAvatarDto,
   PresignedAvatarDto,
   ProcessedAvatarDto,
+  RefreshAvatarDto,
 } from './dto';
 
 @Controller()
@@ -30,5 +31,10 @@ export class AvatarsController {
       payload.avatarId,
       payload.avatarKey,
     );
+  }
+
+  @MessagePattern('avatars.refresh')
+  refreshAvatar(@Payload() payload: RefreshAvatarDto) {
+    return this.avatarsService.reconcileAvatar(payload.userId);
   }
 }

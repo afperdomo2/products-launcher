@@ -6,7 +6,7 @@
 | **Dueño** | `apps/auth-ms` (microservicio NATS) |
 | **Usuario local** | `auth_app` · `postgresql://auth_app:123456@localhost:5432/auth_db?schema=public` |
 | **Cliente Prisma** | `@prisma/auth-client` (`apps/auth-ms/prisma/schema.prisma`) |
-| **Migración** | `apps/auth-ms/prisma/migrations/20261216150000_init` + `20261217000000_add_user_role` + `20261217010000_add_sessions` |
+| **Migración** | `apps/auth-ms/prisma/migrations/20261216150000_init` + `20261217000000_add_user_role` + `20261217010000_add_sessions` + `20261217020000_add_user_avatar` |
 
 ## Tabla `users`
 
@@ -17,6 +17,10 @@
 | `email` | `text` | NO | — | Único (`users_email_key`) |
 | `password` | `text` | NO | — | Hash bcrypt (cost 10); nunca se devuelve en las respuestas |
 | `role` | `"Role"` (enum) | NO | `'CUSTOMER'` | `ADMIN` o `CUSTOMER`; un solo rol por usuario |
+| `avatar_id` | `uuid` | SÍ | `NULL` | ID del último intento de avatar (UUID v7); único |
+| `avatar_key` | `text` | SÍ | `NULL` | Key S3 del WebP final (`users/{userId}/img-{avatarId}-avatar.webp`); solo cuando está `READY` |
+| `avatar_original_key` | `text` | SÍ | `NULL` | Key S3 del original subido (`users/{userId}/img-{avatarId}-original.{ext}`) |
+| `avatar_status` | `"AvatarStatus"` (enum) | SÍ | `NULL` | `PROCESSING` (esperando Lambda) o `READY` (WebP disponible); `NULL` = sin foto |
 | `created_at` | `timestamp(3)` | NO | `CURRENT_TIMESTAMP` | `created_at` (`@default(now())`) |
 | `updated_at` | `timestamp(3)` | NO | — | Lo actualiza Prisma con `@updatedAt` |
 
@@ -24,6 +28,7 @@
 
 - `users_pkey`: primary key sobre `id`.
 - `users_email_key`: índice único sobre `email`.
+- `users_avatar_id_key`: índice único sobre `avatar_id` (permite `NULL` repetidos).
 
 ## Tabla `sessions`
 
@@ -68,4 +73,12 @@
   las demás sesiones del usuario; eliminar un usuario borra sus sesiones en cascada.
 - **CRUD de usuarios (solo `ADMIN`):** `users.*` crea/lista/consulta/actualiza/elimina usuarios. El rol
   es editable salvo que sea el último `ADMIN` (`400`); no se permite eliminar la propia cuenta ni al
-  último administrador. No hay seeds: la base arranca vacía.
+  último administrador. Al eliminar un usuario se borran best-effort sus objetos S3 bajo `users/{id}/`.
+  No hay seeds: la base arranca vacía.
+- **Avatares (autoservicio, cualquier usuario autenticado):** `avatars.presign` valida extensión y
+  `Content-Type` (JPG/PNG/WEBP, ≤ 5 MB) y firma un `PUT` a S3; `avatars.confirm` verifica el original
+  con `HeadObject`, guarda `avatar_id`/`avatar_original_key`/`PROCESSING`, y si el WebP ya existe en S3
+  lo marca `READY` (carrera callback/confirm); `avatars.processed` (callback interno con API key) valida
+  `avatar_key` y pasa a `READY`; `avatars.refresh` reconcilia `PROCESSING` contra S3 y marca `READY` si
+  el WebP existe. Al reemplazar un avatar se borran best-effort el original y el WebP anteriores. Las
+  keys S3 nunca se exponen en las respuestas: solo `avatarUrl` pública y `avatarStatus`.

@@ -7,12 +7,12 @@ Monorepo **pnpm** con 5 apps NestJS (`apps/`) y una SPA Vue 3 (`frontend/`). Los
 | Ruta | Rol | Persistencia | HTTP |
 | --- | --- | --- | --- |
 | `apps/client-gateway` | API REST `/api`, Swagger en `/api/docs`, valida JWT delegando en `auth-ms` | — | `:3000` |
-| `apps/auth-ms` | Microservicio NATS; usuarios y JWT (`JWT_SECRET`, expiración 2h) | PostgreSQL + Prisma (`@prisma/auth-client`, tabla `users`, `email` único) | — |
+| `apps/auth-ms` | Microservicio NATS; usuarios, sesiones por cookie HttpOnly y avatares (presigned/confirm/callback/reconcile con S3) | PostgreSQL + Prisma (`@prisma/auth-client`, tablas `users` y `sessions`, campos de avatar en `users`, `email` único) | — |
 | `apps/products-ms` | Microservicio NATS; CRUD de productos (sin auto-seed) | PostgreSQL + Prisma (`@prisma/products-client`, tabla `Product`) | — |
 | `apps/orders-ms` | Microservicio NATS; órdenes, ítems y `PaidOrder` | PostgreSQL + Prisma (`@prisma/orders-client`) | — |
 | `apps/payments-ms` | Microservicio NATS; crea/captura órdenes PayPal y administra webhooks (el gateway expone `/api/payments` y el webhook de PayPal) | — | — |
 | `libs/common`, `libs/config`, `libs/nats` | Código compartido (`@app/common`, `@app/config`, `@app/nats`) | — | — |
-| `frontend` | Vue 3 + Vite + Pinia + Vue Router | — | `:3010` dev / `:80` Nginx prod |
+| `frontend` | Vue 3 + Vite + TanStack Query Vue + Pinia + Vue Router; perfil con avatar y cámara | — | `:3010` dev / `:80` Nginx prod |
 
 ## Comandos (siempre desde la raíz)
 
@@ -48,6 +48,25 @@ make frontend-dev     # Vite en :3010
 - `pnpm dev` (vía `scripts/dev.mjs`) corre en paralelo los servicios indicados o todos por defecto, con prefijo por servicio y propagación de señales.
 - `.dockerignore` excluye `.env*`, `node_modules`, `dist`, datos locales y `.terraform` del build context.
 
+## Avatares e imágenes (AWS dev)
+
+- Flujo: `POST /api/users/me/avatar/presigned` (sesión + CSRF) → `PUT` directo a S3 → `POST .../confirm`
+  → S3/SQS/Lambda genera `users/{userId}/img-{avatarId}-avatar.webp` (256×256 WebP, una sola variante)
+  → callback `PATCH /api/internal/avatars/{avatarId}/processed` (`@Public` + `X-Internal-Api-Key`) →
+  `READY`. `POST /api/users/me/avatar/refresh` (sesión + CSRF) reconcilia contra S3 si el callback se
+  perdió; `confirm` también reconcilia si la Lambda terminó antes.
+- **Terraform:** `infra/terraform/` (state remoto S3, `modules/image-processing`,
+  `environments/dev`). La Lambda en AWS necesita URL pública al gateway local: `make tunnel` abre
+  `cloudflared` a `:3000` e indica pegar la URL en `backend_api_url` de
+  `environments/dev/terraform.tfvars` (sin `/api`) y correr `make tf-plan-dev && make tf-apply-dev`.
+- Variables nuevas: `AWS_REGION`, `AWS_S3_BUCKET_NAME`, `AWS_S3_PUBLIC_URL`,
+  `AWS_S3_PRESIGNED_EXPIRATION` (`auth-ms`) e `INTERNAL_API_KEY` (`client-gateway`). En dev los scripts
+  `start:dev:*` tienen defaults locales; las credenciales AWS se exportan en la shell
+  (`eval "$(aws configure export-credentials --format env)"`) y no van en `.env`.
+- El bucket se comparte con prefijos: `users/*` (lectura pública) y `products/*` reservado a futuro. Ver
+  `docs/ARCHITECTURE.md#3.5`, `docs/adr/0013-avatares-s3-lambda-webp.md` y `RUNBOOK.md`.
+- Tests: `pnpm test` (Jest, 26 suites) cubre auth-ms/avatars, gateway, guardas y resto de servicios.
+
 ## Arquitectura NATS
 
 - `libs/nats` (`NatsModule`) registra `ClientsModule` con `Services.NATS_SERVICE` y `envs.natsServers`; cada app lo re-exporta en `src/modules/transports/nats.module.ts` (`payments-ms` usa `transport/` singular). Inyectá con `@Inject(Services.NATS_SERVICE)`; `Services` sale de `@app/common`.
@@ -76,7 +95,7 @@ make frontend-dev     # Vite en :3010
 - Los servicios Prisma extienden `PrismaClient` e implementan `onModuleInit` con `$connect()`; importá `PrismaClient` desde `@prisma/products-client` / `@prisma/orders-client` / `@prisma/auth-client` (no `@prisma/client`). IDs de entidades y DTOs/params usan UUID v7 (`@IsUUID('7')`, `new ParseUUIDPipe({ version: '7' })`).
 - Logging con `new Logger('<Clase>')`. En microservicios lanzá `new RpcException({ statusCode: HttpStatus.X, message })`; en el gateway reenviá con `RpcException` y dejá que `RpcCustomExceptionFilter` (exportado desde `@app/common`) mapee a HTTP.
 - DTOs con `class-validator` y `class-transformer` (`@Type(() => Number)` para números que llegan como string). Todos los `main.ts` usan `ValidationPipe({ whitelist: true, forbidNonWhitelisted: true })`.
-- Frontend: Vue con `<script setup>`, **TanStack Query Vue** para estado de servidor en `frontend/src/queries/` (queries, mutations, caché e invalidación; `QueryClient` en `src/queryClient.ts`), Pinia solo para estado de cliente (`stores/auth.ts` con token de sesión y `stores/cart.ts`), clientes API en `frontend/src/api` (axios con baseURL `/api` y token en `localStorage`; `payments.ts` usa el mismo cliente), tipos en `src/types`, schemas zod/vee-validate en `src/validations/schemas.ts`, alias `@/` → `frontend/src`.
+- Frontend: Vue con `<script setup>`, **TanStack Query Vue** para estado de servidor en `frontend/src/queries/` (queries, mutations, caché e invalidación; `QueryClient` en `src/queryClient.ts`), Pinia solo para estado de cliente (`stores/auth.ts` refleja la sesión autenticada/resuelta y `stores/cart.ts`), clientes API en `frontend/src/api` (axios con baseURL `/api`, cookie de sesión HttpOnly y header `X-CSRF-Token` automático en mutaciones; `avatars.ts` usa además axios limpio para el `PUT` directo a S3 sin cookies), tipos en `src/types`, schemas zod/vee-validate en `src/validations/schemas.ts`, alias `@/` → `frontend/src`.
 - UI/UX y responsive del frontend están normados en `docs/frontend/` (**leer antes de crear o modificar vistas/componentes**): `docs/frontend/README.md` (índice), `ui-ux.md`, `responsive.md` y `new-view-checklist.md`. Reglas mínimas: CSS scoped + media queries (sin Tailwind), toda fila de tabla con `data-label` en cada `<td>`, `BaseTable` en móvil usa `:deep(tr)`/`:deep(td[data-label])`, inputs `16px` en ≤768px, paginación siempre con `BasePagination`, IDs UUID mostrados con prefijo de 8 caracteres y `:title` (sin saltos de línea), y verificar a 390px y en escritorio antes de cerrar.
 
 ## Planes y resúmenes de cambios

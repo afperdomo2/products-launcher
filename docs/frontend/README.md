@@ -14,12 +14,14 @@ SPA **Vue 3 + Vite + TanStack Query Vue + Pinia + Vue Router + TypeScript** en `
 
 ```
 frontend/src/
-  api/            clientes axios (baseURL /api, cookie de sesión HttpOnly y header CSRF automático) y getApiErrorMessage
+  api/            clientes axios (baseURL /api, cookie de sesión HttpOnly y header CSRF automático) y getApiErrorMessage;
+                  avatars.ts hace presign/confirm/refresh y el PUT directo a S3 con axios limpio (sin cookies ni CSRF)
   components/
     ui/           componentes base reutilizables (BaseButton, BaseInput, BaseSelect,
                   BaseModal, BaseTable, BasePagination, BaseToggle, BaseBadge,
                   ToastContainer)
-    common/       AppNavbar, PageHeader
+    common/       AppNavbar, PageHeader, UserAvatar (foto o iniciales)
+    profile/      ProfileDataForm, ChangePasswordForm, AvatarUploadForm, AvatarCameraModal
     cart/         CartSidebar, ConfirmOrderModal
     products/     ProductForm, ProductTableRow
     orders/       OrderTableRow, OrderDetailsModal, PaymentModal, OrderStatusBadge
@@ -61,6 +63,26 @@ ocultar acciones y evitar vistas/consultas no permitidas.
 - Un `403` del backend se muestra con toast global desde `api/axios.ts`.
 - No crear acciones de compra para `ADMIN` ni acciones de administración para `CUSTOMER`; si se agrega
   una vista o acción nueva, restringirla también en el router/hook y en la navbar.
+
+## Avatares (foto de perfil)
+
+- `AvatarUploadForm.vue` en `/profile` (tarjeta “Foto de perfil”) ofrece **Subir/Cambiar foto** y
+  **Tomar foto**. Valida JPG/PNG/WEBP, extensión/`Content-Type` coherentes y ≤ 5 MB antes de pedir la
+  URL. `AvatarCameraModal.vue` usa `getUserMedia`, captura un JPEG 512×512 cuadrado y lo pasa por el
+  mismo flujo; si no hay `mediaDevices` (p. ej. HTTP fuera de localhost), cae a un input nativo con
+  `capture="user"`.
+- Flujo TanStack Query: `useUploadAvatarMutation` (`queries/avatars.ts`) hace presign → `PUT` directo
+  a S3 con axios base (`withCredentials: false`, sin interceptor de `/api`) → confirm; al terminar
+  actualiza la caché de `authKeys.me`. `useMeQuery` hace polling cada 2 s mientras
+  `avatarStatus === 'PROCESSING'` y se detiene a los 30 s (`avatarProcessingTimedOut`).
+- Cuando vence el timeout, la tarjeta muestra un aviso y el botón **Actualizar estado** llama a
+  `useRefreshAvatarMutation` (`POST /api/users/me/avatar/refresh`), que reconcilia contra S3 y marca
+  `READY` si el WebP existe; si sigue en proceso no reinicia el polling automático y permite subir otra
+  foto. Mientras procesa se deshabilitan los botones; las previews locales se revocan al estar listas.
+- `UserAvatar.vue` acepta `avatarUrl` y muestra `<img>` con fallback a iniciales; `AppNavbar` pasa el
+  avatar del usuario en escritorio y móvil. Los estilos son scoped y responsive (390px/escritorio).
+- En local la subida necesita credenciales AWS para que `auth-ms` firme/verifique en S3 y un túnel
+  (`make tunnel`) para el callback de la Lambda; ver `docs/ARCHITECTURE.md#3.5`.
 
 ## Comandos
 

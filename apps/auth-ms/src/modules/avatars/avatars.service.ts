@@ -178,8 +178,9 @@ export class AvatarsService
     }
 
     const previousOriginalKey = user.avatarOriginalKey;
+    const previousAvatarKey = user.avatarKey;
 
-    const updated = await this.user.update({
+    let updated = await this.user.update({
       where: { id: userId },
       data: {
         avatarId: data.avatarId,
@@ -192,6 +193,28 @@ export class AvatarsService
       await this.deleteObjectBestEffort(
         previousOriginalKey,
         'original anterior',
+      );
+    }
+
+    // Si la Lambda terminó antes de este confirm, su callback se ignoró
+    // porque el avatarId todavía no estaba guardado. Detectamos el WebP ya
+    // generado para marcar READY y evitar que el avatar quede en PROCESSING.
+    const processedKey = `users/${userId}/img-${data.avatarId}-avatar.webp`;
+    if (await this.processedAvatarExists(processedKey)) {
+      updated = await this.user.update({
+        where: { id: userId },
+        data: {
+          avatarKey: processedKey,
+          avatarStatus: AvatarStatus.READY,
+        },
+      });
+
+      if (previousAvatarKey && previousAvatarKey !== processedKey) {
+        await this.deleteObjectBestEffort(previousAvatarKey, 'avatar anterior');
+      }
+
+      this.logger.log(
+        `Avatar READY al confirmar (WebP ya procesado) para usuario ${userId} (${processedKey})`,
       );
     }
 
@@ -240,6 +263,43 @@ export class AvatarsService
     return { success: true };
   }
 
+  async reconcileAvatar(userId: string) {
+    const user = await this.user.findUnique({ where: { id: userId } });
+    if (!user) {
+      throw new RpcException({
+        statusCode: HttpStatus.NOT_FOUND,
+        message: `User #${userId} not found`,
+      });
+    }
+
+    if (user.avatarStatus !== AvatarStatus.PROCESSING || !user.avatarId) {
+      return this.toUserResponse(user);
+    }
+
+    const processedKey = `users/${userId}/img-${user.avatarId}-avatar.webp`;
+    if (!(await this.processedAvatarExists(processedKey))) {
+      return this.toUserResponse(user);
+    }
+
+    const previousAvatarKey = user.avatarKey;
+    const updated = await this.user.update({
+      where: { id: userId },
+      data: {
+        avatarKey: processedKey,
+        avatarStatus: AvatarStatus.READY,
+      },
+    });
+
+    if (previousAvatarKey && previousAvatarKey !== processedKey) {
+      await this.deleteObjectBestEffort(previousAvatarKey, 'avatar anterior');
+    }
+
+    this.logger.log(
+      `Avatar READY al reconciliar para usuario ${userId} (${processedKey})`,
+    );
+    return this.toUserResponse(updated);
+  }
+
   async removeUserObjects(userId: string) {
     const prefix = `users/${userId}/`;
 
@@ -278,6 +338,27 @@ export class AvatarsService
       this.logger.warn(
         `No se pudieron eliminar los objetos S3 del usuario ${userId}: ${error?.message}`,
       );
+    }
+  }
+
+  private async processedAvatarExists(key: string): Promise<boolean> {
+    try {
+      await this.s3.send(
+        new HeadObjectCommand({ Bucket: this.bucket, Key: key }),
+      );
+      return true;
+    } catch (error) {
+      if (
+        error?.$metadata?.httpStatusCode === HttpStatus.NOT_FOUND ||
+        error?.name === 'NotFound' ||
+        error?.name === 'NoSuchKey'
+      ) {
+        return false;
+      }
+      this.logger.warn(
+        `No se pudo verificar si el WebP ${key} ya existe: ${error?.message}`,
+      );
+      return false;
     }
   }
 

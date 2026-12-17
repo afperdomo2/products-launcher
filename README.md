@@ -78,7 +78,7 @@ node -v && pnpm -v && docker compose version
 
 | Archivo | Origen | Contenido |
 | --- | --- | --- |
-| `.env` | `.env.example` | Configuración y secretos de las apps (`NATS_SERVERS`, PayPal, `BASE_URL`; sesión opcional con defaults) |
+| `.env` | `.env.example` | Configuración y secretos de las apps (`NATS_SERVERS`, PayPal, `BASE_URL`; sesión opcional con defaults; variables de avatar/S3 e `INTERNAL_API_KEY` con placeholders vacíos que en dev completan los scripts) |
 | `frontend/.env` | `frontend/.env.example` | Variables `VITE_*` que lee Vite en desarrollo |
 
 ```sh
@@ -90,7 +90,10 @@ cp frontend/.env.example frontend/.env
 > [!IMPORTANT]
 > Completá manualmente en `.env` los valores sin default: las credenciales de PayPal
 > (`PAYPAL_CLIENT_ID`, `PAYPAL_SECRET`). Las variables de sesión tienen defaults (`SESSION_TTL_DAYS=7`,
-> `SESSION_MAX_DAYS=30`, `COOKIE_SECURE` automático en producción).
+> `SESSION_MAX_DAYS=30`, `COOKIE_SECURE` automático en producción). Para avatares en dev, los scripts
+> `start:dev:auth-ms` y `start:dev:client-gateway` usan defaults locales de S3 e `INTERNAL_API_KEY`;
+> las credenciales AWS locales se exportan en la shell con
+> `eval "$(aws configure export-credentials --format env)"` (nunca van en `.env`).
 
 ### 4.2 Instalación inicial
 
@@ -140,6 +143,24 @@ y aliases como `gateway`, `auth`, `products`, `orders`, `payments`, `web`), `pnp
 - Webhook de PayPal: `BASE_URL` en `.env` debe ser una URL pública HTTPS terminada en `/api`
   (en local se puede usar ngrok para exponer el gateway `:3000`). Las redirecciones post-pago usan
   `FRONTEND_RETURN_URL` y `FRONTEND_CANCEL_URL`.
+
+### Avatares y AWS dev
+
+Las fotos de perfil se suben directo a S3 con URL prefirmada y una Lambda las convierte a WebP
+256×256. El bucket, la cola SQS/DLQ, la Lambda y las alarmas CloudWatch los gestiona Terraform en
+`infra/terraform/environments/dev`. Para que la Lambda en AWS pueda avisar al gateway local:
+
+```sh
+make dev       # en una terminal: apps + frontend
+make tunnel    # en otra: cloudflared hacia :3000 e instrucciones de dónde pegar la URL
+# pegar la URL https://*.trycloudflare.com en infra/terraform/environments/dev/terraform.tfvars
+# como backend_api_url (sin /api) y aplicar:
+make tf-plan-dev && make tf-apply-dev
+```
+
+Si la URL del túnel cambia, hay que repetir el paso 2 y 3. El flujo completo, permisos y recuperación
+ante callbacks perdidos están en [docs/ARCHITECTURE.md #3.5](docs/ARCHITECTURE.md#35-avatares-e-imágenes-s3--sqs--lambda)
+y en [RUNBOOK.md](RUNBOOK.md#avatares-e-imágenes-s3--sqs--lambda).
 
 <a id="base-de-datos"></a>
 
@@ -262,10 +283,14 @@ staging/producción se gestionará con variables y `secrets` de ECS inyectados p
 - Los tres servicios apuntan a una única instancia RDS PostgreSQL con tres bases y usuarios separados
   (misma topología que el PostgreSQL local); ya no hay SQLite ni MongoDB.
 
-### 8.4 Pendientes AWS
+### 8.4 Terraform y pendientes AWS
 
-Healthchecks `/health`, Secrets Manager/SSM, Service Connect/Nginx, instancia RDS PostgreSQL única con
-3 bases, NATS gestionado, Terraform y CI/CD: ver [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#destino-aws).
+- **Implementado en dev:** `infra/terraform/` con state remoto en S3 (`bootstrap/state`), root
+  `environments/dev` y módulo `modules/image-processing` (bucket S3 de uploads, SQS/DLQ, Lambda WebP,
+  IAM, CloudWatch Logs/alarmas y SNS opcional). Ver [infra/terraform/README.md](infra/terraform/README.md).
+- **Pendiente:** Terraform para ECS/ECR/ALB/RDS/NATS de staging y producción, CI/CD, healthchecks
+  `/health`, Secrets Manager/SSM, Service Connect/Nginx y métricas de la app: ver
+  [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#destino-aws).
 
 <a id="documentacion"></a>
 

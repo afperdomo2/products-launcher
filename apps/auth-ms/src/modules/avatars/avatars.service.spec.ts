@@ -157,17 +157,41 @@ describe('AvatarsService', () => {
   describe('confirmAvatar', () => {
     const avatarId = 'avatar-1';
     const fileKey = `users/user-1/img-${avatarId}-original.png`;
+    const processedKey = `users/user-1/img-${avatarId}-avatar.webp`;
     const data = { avatarId, fileKey };
+
+    const notFoundError = Object.assign(new Error('NotFound'), {
+      name: 'NotFound',
+      $metadata: { httpStatusCode: HttpStatus.NOT_FOUND },
+    });
 
     const mockHead = (
       head: Record<string, any>,
-      after: (command: any) => Promise<any> = () => Promise.resolve({}),
+      optionsOrAfter:
+        | {
+            processedExists?: boolean;
+            after?: (command: any) => Promise<any>;
+          }
+        | ((command: any) => Promise<any>) = {},
     ) => {
+      const options =
+        typeof optionsOrAfter === 'function'
+          ? { after: optionsOrAfter }
+          : optionsOrAfter;
+
       s3Mock.send.mockImplementation((command: any) => {
         if (command instanceof HeadObjectCommand) {
+          if (command.input.Key === processedKey) {
+            return options.processedExists
+              ? Promise.resolve({
+                  ContentLength: 1024,
+                  ContentType: 'image/webp',
+                })
+              : Promise.reject(notFoundError);
+          }
           return Promise.resolve(head);
         }
-        return after(command);
+        return options.after ? options.after(command) : Promise.resolve({});
       });
     };
 
@@ -319,6 +343,54 @@ describe('AvatarsService', () => {
       });
     });
 
+    it('marca READY si el WebP ya existe al confirmar (callback llegó antes)', async () => {
+      const previousAvatarKey = 'users/user-1/img-old-avatar.webp';
+      userMock.findUnique.mockResolvedValue(
+        buildUser({ avatarKey: previousAvatarKey }),
+      );
+      userMock.update
+        .mockResolvedValueOnce(
+          buildUser({
+            avatarId,
+            avatarOriginalKey: fileKey,
+            avatarStatus: AvatarStatus.PROCESSING,
+            avatarKey: previousAvatarKey,
+          }),
+        )
+        .mockResolvedValueOnce(
+          buildUser({
+            avatarId,
+            avatarOriginalKey: fileKey,
+            avatarStatus: AvatarStatus.READY,
+            avatarKey: processedKey,
+          }),
+        );
+      mockHead(
+        { ContentLength: 1024, ContentType: 'image/png' },
+        { processedExists: true },
+      );
+
+      const result = await service.confirmAvatar('user-1', data);
+
+      expect(userMock.update).toHaveBeenLastCalledWith({
+        where: { id: 'user-1' },
+        data: {
+          avatarKey: processedKey,
+          avatarStatus: AvatarStatus.READY,
+        },
+      });
+      expect(result.avatarStatus).toBe(AvatarStatus.READY);
+      expect(result.avatarUrl).toBe(`${envs.awsS3PublicUrl}/${processedKey}`);
+      const deleteCall = s3Mock.send.mock.calls.find(
+        ([command]) => command instanceof DeleteObjectCommand,
+      );
+      expect(deleteCall).toBeDefined();
+      expect((deleteCall[0] as DeleteObjectCommand).input).toEqual({
+        Bucket: envs.awsS3BucketName,
+        Key: previousAvatarKey,
+      });
+    });
+
     it('no falla si no se puede eliminar el original anterior', async () => {
       const previousKey = 'users/user-1/img-old-original.png';
       userMock.findUnique.mockResolvedValue(
@@ -438,6 +510,100 @@ describe('AvatarsService', () => {
         service.markAvatarAsProcessed(avatarId, expectedKey),
       ).resolves.toEqual({ success: true });
       expect(s3Mock.send).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('reconcileAvatar', () => {
+    const avatarId = 'avatar-1';
+    const processedKey = `users/user-1/img-${avatarId}-avatar.webp`;
+
+    it('lanza NOT_FOUND si el usuario no existe', async () => {
+      userMock.findUnique.mockResolvedValue(null);
+
+      await expectRpcError(
+        service.reconcileAvatar('user-1'),
+        HttpStatus.NOT_FOUND,
+        'User #user-1 not found',
+      );
+      expect(s3Mock.send).not.toHaveBeenCalled();
+    });
+
+    it('no consulta S3 si el avatar no está en PROCESSING', async () => {
+      const user = buildUser({
+        avatarId,
+        avatarStatus: AvatarStatus.READY,
+        avatarKey: processedKey,
+      });
+      userMock.findUnique.mockResolvedValue(user);
+
+      const result = await service.reconcileAvatar('user-1');
+
+      expect(s3Mock.send).not.toHaveBeenCalled();
+      expect(result).toEqual(toResponse(user));
+    });
+
+    it('deja PROCESSING si el WebP todavía no existe en S3', async () => {
+      const user = buildUser({
+        avatarId,
+        avatarStatus: AvatarStatus.PROCESSING,
+      });
+      userMock.findUnique.mockResolvedValue(user);
+      s3Mock.send.mockRejectedValue(
+        Object.assign(new Error('NotFound'), {
+          name: 'NotFound',
+          $metadata: { httpStatusCode: HttpStatus.NOT_FOUND },
+        }),
+      );
+
+      const result = await service.reconcileAvatar('user-1');
+
+      expect(s3Mock.send).toHaveBeenCalledWith(expect.any(HeadObjectCommand));
+      const headCommand = s3Mock.send.mock.calls[0][0] as HeadObjectCommand;
+      expect(headCommand.input).toEqual({
+        Bucket: envs.awsS3BucketName,
+        Key: processedKey,
+      });
+      expect(userMock.update).not.toHaveBeenCalled();
+      expect(result.avatarStatus).toBe(AvatarStatus.PROCESSING);
+    });
+
+    it('marca READY si el WebP ya existe y limpia el avatar anterior', async () => {
+      const previousAvatarKey = 'users/user-1/img-old-avatar.webp';
+      const user = buildUser({
+        avatarId,
+        avatarStatus: AvatarStatus.PROCESSING,
+        avatarKey: previousAvatarKey,
+      });
+      const updated = buildUser({
+        avatarId,
+        avatarStatus: AvatarStatus.READY,
+        avatarKey: processedKey,
+      });
+      userMock.findUnique.mockResolvedValue(user);
+      userMock.update.mockResolvedValue(updated);
+      s3Mock.send.mockResolvedValue({});
+
+      const result = await service.reconcileAvatar('user-1');
+
+      expect(userMock.update).toHaveBeenCalledWith({
+        where: { id: 'user-1' },
+        data: {
+          avatarKey: processedKey,
+          avatarStatus: AvatarStatus.READY,
+        },
+      });
+      expect(result).toEqual(toResponse(updated));
+      const deleteCall = s3Mock.send.mock.calls.find(
+        ([command]) => command instanceof DeleteObjectCommand,
+      );
+      expect(deleteCall).toBeDefined();
+      expect((deleteCall[0] as DeleteObjectCommand).input).toEqual({
+        Bucket: envs.awsS3BucketName,
+        Key: previousAvatarKey,
+      });
+      expect(loggerMock.log).toHaveBeenCalledWith(
+        `Avatar READY al reconciliar para usuario user-1 (${processedKey})`,
+      );
     });
   });
 

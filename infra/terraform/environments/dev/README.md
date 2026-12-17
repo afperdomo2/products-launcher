@@ -44,6 +44,31 @@ productos; la policy se ampliará cuando exista ese flujo.
 
 - Backend (auth-ms/gateway, presigned + callback) y frontend con TanStack Query.
 
+## Túnel para el callback de la Lambda
+
+En dev la Lambda corre en AWS y necesita llamar al backend local mediante una URL pública HTTPS.
+La URL del túnel se configura en `backend_api_url` de `terraform.tfvars` (sin `/api`) y se aplica a la
+Lambda con Terraform:
+
+```bash
+# En una terminal: app local arriba (make dev) y luego el túnel
+make tunnel
+# cloudflared imprime https://<algo>.trycloudflare.com
+
+# Pegar esa URL en infra/terraform/environments/dev/terraform.tfvars:
+# backend_api_url = "https://<algo>.trycloudflare.com"
+
+make tf-plan-dev
+make tf-apply-dev
+```
+
+- Si la URL del túnel cambia, hay que actualizarla y volver a aplicar.
+- Si el callback falla (túnel caído o URL vieja), la Lambda igual genera el WebP en S3, pero el
+  avatar queda en `PROCESSING`; en dev la cola reintenta cada **90 s** (visibility timeout) y el
+  frontend muestra un aviso a los 30 s con botón **Actualizar estado**.
+- Si la Lambda ya había procesado el WebP antes de que el frontend confirmara la subida, el
+  `confirm` lo detecta en S3 y marca el avatar como `READY` sin depender del callback.
+
 ## Variables
 
 | Variable | Obligatoria | Default | Descripción |
@@ -84,7 +109,7 @@ El `apply` aplica exactamente el plan guardado por `tf-plan-dev`; si no existe `
 `tf-destroy-dev` exige `CONFIRM=dev`. El primer `apply` de la Fase 3 ejecuta `npm install` dentro
 de `modules/image-processing/lambda/` para empaquetar `sharp` para Linux ARM64 (requiere `npm` y
 red). El callback completo de la Lambda necesita el túnel activo apuntando al gateway local y que
-`backend_api_url` en `terraform.tfvars` tenga esa URL; la Fase 4 agrega el endpoint del backend.
+`backend_api_url` en `terraform.tfvars` tenga esa URL (ver sección anterior).
 
 ## Relacionado
 

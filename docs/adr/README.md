@@ -53,3 +53,4 @@ Qué habilita, qué cuesta y qué habría que revisar si cambia.
 | [0010](0010-postgresql-unico-y-uuid-v7.md) | PostgreSQL único con 3 bases, Prisma en los 3 servicios y UUID v7 | Aceptada |
 | [0011](0011-payments-ms-solo-nats-y-gateway-unico-http.md) | `payments-ms` solo NATS y `client-gateway` como único ingreso HTTP | Aceptada |
 | [0012](0012-sesiones-cookie-http-only.md) | Sesiones por cookie HttpOnly en el BFF con CSRF | Aceptada |
+| [0013](0013-avatares-s3-lambda-webp.md) | Avatares en S3 con presigned URLs y procesamiento WebP en Lambda | Aceptada |

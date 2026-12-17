@@ -1,9 +1,10 @@
 # Runbook operativo
 
 Qué hacer cuando algo falla en **products-launcher**. Cubre el entorno local (apps nativas + infra
-Docker) y sirve de base para producción. **Estado actual:** no hay despliegue AWS implementado, ni
-endpoints `/health`, ni CI, ni alertas/métricas; el diagnóstico se hace con logs, el monitor de NATS,
-Swagger y las herramientas de Docker/Prisma. Cuando exista infraestructura AWS, ampliar este documento.
+Docker) y la infraestructura **AWS dev** de avatares (Terraform: S3, SQS, Lambda, CloudWatch). **Estado
+actual:** no hay despliegue de las apps en AWS (ECS/ECR pendiente), ni endpoints `/health`, ni CI;
+el diagnóstico local se hace con logs, el monitor de NATS, Swagger y las herramientas de Docker/Prisma.
+Cuando exista infraestructura ECS/ALB/RDS, ampliar este documento.
 
 ## 1. Primeros 5 minutos
 
@@ -142,6 +143,62 @@ Swagger y las herramientas de Docker/Prisma. Cuando exista infraestructura AWS, 
   gateway).
 - **404 al refrescar rutas en prod:** el fallback de SPA de `frontend/nginx.conf` no debe alterarse.
 
+### Avatares e imágenes (S3 + SQS + Lambda)
+
+Flujo: `POST /api/users/me/avatar/presigned` (sesión + CSRF) → `PUT` directo a S3 → `POST .../confirm`
+→ S3/SQS/Lambda genera `avatar.webp` 256×256 → callback `PATCH /api/internal/avatars/{avatarId}/processed`
+con `X-Internal-Api-Key` → `READY`. Si el callback no llega, el frontend muestra el aviso a los 30 s y
+**Actualizar estado** (`POST /api/users/me/avatar/refresh`) reconcilia contra S3.
+
+- **El avatar queda en `PROCESSING` o “La imagen se subió, pero el procesamiento no confirmó”:**
+  1. Verificá que `client-gateway`/`auth-ms` estén arriba (`make dev`) y que el túnel esté activo
+     (`make tunnel`). El comando imprime dónde pegar la URL.
+  2. Confirmá que `backend_api_url` en `infra/terraform/environments/dev/terraform.tfvars` tenga la URL
+     actual del túnel (sin `/api`) y que la Lambda la recibió:
+     ```sh
+     aws lambda get-function-configuration \
+       --function-name products-launcher-dev-image-processor \
+       --query 'Environment.Variables.API_URL' --output text
+     ```
+     Si no coincide: `make tf-plan-dev && make tf-apply-dev`.
+  3. Mirá los logs de la Lambda:
+     ```sh
+     aws logs tail /aws/lambda/products-launcher-dev-image-processor --follow
+     ```
+     Un `BackendNotificationError: fetch failed` indica que el callback no pudo alcanzar el túnel/backend.
+  4. En la UI apretá **Actualizar estado** (reconcilia S3 → DB y marca `READY` si el WebP existe) o
+     recargá `/profile`. Si la Lambda nunca generó el WebP, volvé a subir la foto.
+  5. Para inspeccionar o forzar el estado del usuario en local:
+     ```sh
+     docker compose -f docker-compose.dev.yaml exec db-pg \
+       psql -U auth_app -d auth_db \
+       -c "SELECT email, avatar_status, avatar_id, avatar_key FROM users ORDER BY updated_at DESC LIMIT 5;"
+     ```
+- **La URL del túnel cambió:** las quick tunnels de Cloudflare son efímeras. Corré `make tunnel`,
+  actualizá `backend_api_url` y aplicá `make tf-plan-dev && make tf-apply-dev`.
+- **La alarma `products-launcher-dev-image-dlq-messages-high` está en `ALARM`:** hay mensajes en la
+  DLQ (la Lambda falló 3 veces, por ejemplo callback caído). Revisar el mensaje con
+  `aws sqs receive-message --queue-url $(terraform -chdir=infra/terraform/environments/dev output -raw sqs_dlq_url) --max-number-of-messages 1`.
+  Si el avatar ya está `READY`, purgar la DLQ:
+  `aws sqs purge-queue --queue-url $(terraform -chdir=infra/terraform/environments/dev output -raw sqs_dlq_url)`;
+  la alarma vuelve a `OK` en la siguiente evaluación. En dev el `visibility_timeout` de la cola es 90 s
+  (en prod 360 s) para que los reintentos sean más rápidos.
+- **`Invalid CSRF token` / `401` al subir o actualizar:** el navegador perdió la cookie de sesión o
+  `csrf_token`; iniciar sesión de nuevo. El `PUT` a S3 no lleva cookies ni CSRF (es directo con URL
+  firmada), pero `presigned`, `confirm` y `refresh` sí los exigen.
+- **Error de validación de archivo:** solo JPG/PNG/WEBP, `Content-Type` coherente y ≤ 5 MB. La foto de
+  cámara se captura como JPEG 512×512 y sigue el mismo flujo; requiere HTTPS o `localhost` para
+  `getUserMedia` (si no está disponible, se usa el selector nativo con `capture="user"`).
+- **Sospecha de callback antes del confirm:** `confirm` consulta S3 y marca `READY` si el WebP ya
+  existe, así que no queda trabado; si igual queda `PROCESSING`, usar **Actualizar estado**.
+- **Error de credenciales AWS en `presigned`/`confirm`:** exportar credenciales temporales antes de
+  levantar las apps (`eval "$(aws configure export-credentials --format env)"`). No guardar claves en
+  `.env`.
+- **Alarmas y métricas:** en AWS Console → CloudWatch → Alarms (prefijo `products-launcher-dev`),
+  Logs Insights sobre `/aws/lambda/products-launcher-dev-image-processor` y namespace custom
+  `ProductsLauncher/ImageProcessing` (`ImageProcessingSuccess`/`ImageProcessingError`). No hay
+  dashboard propio de CloudWatch.
+
 ## 4. Infraestructura local
 
 | Componente | Verificar | Reiniciar | Precaución |
@@ -184,9 +241,10 @@ pago con `POST /api/payments/create-order` → gateway → `payments-ms` crea or
 
 ## 7. Límites conocidos y escalamiento
 
-- No hay `/health` en gateway/payments, ni métricas, trazas o alertas; no hay CI. Los logs van a
-  stdout/stderr.
-- No hay reprocesamiento de webhooks ni reintentos/DLQ para eventos NATS.
+- No hay `/health` en gateway/payments ni CI; los logs de las apps van a stdout/stderr. En AWS dev de
+  imágenes sí hay log group, métricas, alarmas CloudWatch y SNS opcional (sin suscriptores por defecto).
+- No hay reprocesamiento de webhooks ni reintentos/DLQ para eventos NATS; para avatares, la
+  reconciliación contra S3 cubre callbacks perdidos y la DLQ guarda fallos de la Lambda.
 - Si el problema excede estos pasos, juntá: servicio y hora, mensaje de error, comandos ejecutados,
   salida de logs (sin secretos) y estado de la orden/pago si aplica; abrí un issue en el repositorio
   o escalá a quien mantiene el proyecto.

@@ -7,9 +7,9 @@ resource "aws_sqs_queue" "image_processing_dlq" {
 # Cola principal: recibe los eventos ObjectCreated de originales subidos a users/*.
 resource "aws_sqs_queue" "image_processing" {
   name                       = local.image_queue_name
-  message_retention_seconds  = 86400 # 1 día
-  receive_wait_time_seconds  = 10    # long polling para reducir costos
-  visibility_timeout_seconds = 360   # 6x timeout de la Lambda (60 s)
+  message_retention_seconds  = 86400
+  receive_wait_time_seconds  = 10 # long polling para reducir costos
+  visibility_timeout_seconds = var.sqs_visibility_timeout_seconds
 
   redrive_policy = jsonencode({
     deadLetterTargetArn = aws_sqs_queue.image_processing_dlq.arn

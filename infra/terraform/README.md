@@ -80,6 +80,16 @@ make tf-output-dev           # muestra outputs de dev
 make tf-destroy-dev          # destruye dev (exige CONFIRM=dev)
 ```
 
+### Túnel local (dev)
+
+```bash
+make tunnel   # abre cloudflared hacia http://localhost:3000 e indica dónde pegar la URL
+```
+
+La URL que imprime cloudflared se pega en `backend_api_url` de
+`infra/terraform/environments/dev/terraform.tfvars` (sin `/api`) y luego se corren
+`make tf-plan-dev` y `make tf-apply-dev`. Si la URL cambia, repetir esos pasos.
+
 ### Por entorno: prod (pendiente de crear el root `environments/prod`)
 
 Los targets `tf-init-prod`, `tf-plan-prod`, `tf-apply-prod`, `tf-output-prod` y `tf-destroy-prod`
