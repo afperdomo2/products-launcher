@@ -19,6 +19,17 @@ variable "aws_account_id" {
   }
 }
 
+variable "org_name" {
+  description = "Nombre de la organización usado como prefijo de nombres de recursos."
+  type        = string
+  default     = "afperdomocorp"
+
+  validation {
+    condition     = can(regex("^[a-z0-9-]+$", var.org_name))
+    error_message = "org_name solo puede contener minúsculas, números y guiones."
+  }
+}
+
 variable "project_name" {
   description = "Nombre corto del proyecto para tags y nombres de recursos."
   type        = string
@@ -46,4 +57,15 @@ variable "repository" {
   description = "Repositorio de origen para tags."
   type        = string
   default     = "afperdomo2/products-launcher"
+}
+
+variable "allowed_origins" {
+  description = "Orígenes del navegador permitidos por CORS para subir imágenes directamente a S3."
+  type        = list(string)
+  default     = ["http://localhost:3010"]
+
+  validation {
+    condition     = length(var.allowed_origins) > 0
+    error_message = "allowed_origins debe contener al menos un origen."
+  }
 }

@@ -20,13 +20,16 @@ de este entorno **no** se comparte con prod: cada root module usa su propia key.
 ## Alcance actual
 
 **Fase 1:** provider AWS con `allowed_account_ids`, `default_tags`, variables por entorno y backend
-remoto. Todavía no hay recursos de aplicación en `main.tf`.
+remoto.
+
+**Fase 2:** módulo [`image-processing`](../../modules/image-processing/README.md) con el bucket S3
+de uploads (`afperdomocorp-products-launcher-dev-uploads`), CORS para `http://localhost:3010`,
+lectura pública acotada a `users/*` y deny TLS. `products/*` queda reservado para las fotos de
+productos; la policy se ampliará cuando exista ese flujo.
 
 **Fases siguientes:**
 
-- bucket S3 de uploads con prefijos `users/*` y `products/*`;
-- SQS + DLQ + Lambda de procesamiento WebP;
-- alarmas y observabilidad.
+- SQS + DLQ + Lambda de procesamiento WebP y alarmas.
 
 ## Variables
 
@@ -34,10 +37,12 @@ remoto. Todavía no hay recursos de aplicación en `main.tf`.
 |---|---|---|---|
 | `aws_region` | No | `us-east-2` | Región AWS; solo se admite `us-east-2` |
 | `aws_account_id` | Sí | — | Cuenta AWS usada por `allowed_account_ids` |
+| `org_name` | No | `afperdomocorp` | Prefijo de organización para nombres de recursos |
 | `project_name` | No | `products-launcher` | Prefijo de recursos y tags |
 | `environment` | No | `dev` | Entorno; `dev` o `prod` |
 | `owner` | No | `afperdomo2` | Owner para tags |
 | `repository` | No | `afperdomo2/products-launcher` | Repositorio para tags |
+| `allowed_origins` | No | `["http://localhost:3010"]` | Orígenes CORS del navegador para subir a S3 |
 
 `terraform.tfvars` está ignorado por git. Partir del ejemplo:
 

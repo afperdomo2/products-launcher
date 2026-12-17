@@ -8,7 +8,8 @@ región).
 ```text
 infra/terraform/
 ├── bootstrap/state/          # Bucket S3 del state remoto (se ejecuta una vez)
-├── modules/                  # Módulos compartidos (se agregan en las fases siguientes)
+├── modules/
+│   └── image-processing/     # Bucket S3 de uploads + (fases siguientes) SQS/Lambda WebP
 └── environments/
     └── dev/                  # Root module independiente con su propio state
 ```
@@ -103,8 +104,9 @@ aplicar en la cuenta equivocada.
 
 ## Estado por fases
 
-- **Fase 1 (actual):** bootstrap del state remoto, root `environments/dev` con provider y tags,
-  comandos de Makefile y documentación.
-- **Fase 2:** bucket S3 de uploads en un módulo compartido.
+- **Fase 1:** bootstrap del state remoto, root `environments/dev` con provider y tags, comandos de
+  Makefile y documentación.
+- **Fase 2 (actual):** bucket S3 de uploads en `modules/image-processing` con CORS y lectura
+  pública acotada a `users/*`; outputs `bucket_name`, `bucket_arn` y `bucket_url` en dev.
 - **Fase 3:** SQS + DLQ + Lambda de procesamiento de imágenes.
 - **Fase 4+:** backend, frontend y cierre.
