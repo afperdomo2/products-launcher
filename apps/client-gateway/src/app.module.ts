@@ -3,6 +3,7 @@ import { APP_GUARD } from '@nestjs/core';
 
 import { AuthModule } from './modules/auth/auth.module';
 import { CsrfGuard, RolesGuard, SessionAuthGuard } from './modules/auth/guards';
+import { AvatarsModule } from './modules/avatars/avatars.module';
 import { FavoritesModule } from './modules/favorites/favorites.module';
 import { OrdersModule } from './modules/orders/orders.module';
 import { PaymentsModule } from './modules/payments/payments.module';
@@ -18,6 +19,7 @@ import { UsersModule } from './modules/users/users.module';
     AuthModule,
     PaymentsModule,
     UsersModule,
+    AvatarsModule,
     FavoritesModule,
   ],
   controllers: [],

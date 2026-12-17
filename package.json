@@ -9,8 +9,8 @@
     "build:orders-ms": "nest build orders-ms",
     "build:payments-ms": "nest build payments-ms",
     "build:products-ms": "nest build products-ms",
-    "start:dev:auth-ms": "PORT=${PORT:-3000} DATABASE_URL=${DATABASE_URL:-postgresql://auth_app:123456@localhost:5432/auth_db?schema=public} nest start auth-ms --watch",
-    "start:dev:client-gateway": "PORT=${PORT:-3000} nest start client-gateway --watch",
+    "start:dev:auth-ms": "PORT=${PORT:-3000} DATABASE_URL=${DATABASE_URL:-postgresql://auth_app:123456@localhost:5432/auth_db?schema=public} AWS_REGION=${AWS_REGION:-us-east-2} AWS_S3_BUCKET_NAME=${AWS_S3_BUCKET_NAME:-afperdomocorp-products-launcher-dev-uploads} AWS_S3_PUBLIC_URL=${AWS_S3_PUBLIC_URL:-https://afperdomocorp-products-launcher-dev-uploads.s3.us-east-2.amazonaws.com} AWS_S3_PRESIGNED_EXPIRATION=${AWS_S3_PRESIGNED_EXPIRATION:-15} nest start auth-ms --watch",
+    "start:dev:client-gateway": "PORT=${PORT:-3000} INTERNAL_API_KEY=${INTERNAL_API_KEY:-dev-internal-api-key} nest start client-gateway --watch",
     "start:dev:orders-ms": "PORT=${PORT:-3000} DATABASE_URL=${DATABASE_URL:-postgresql://orders_app:123456@localhost:5432/orders_db?schema=public} nest start orders-ms --watch",
     "start:dev:payments-ms": "PORT=${PORT:-3003} nest start payments-ms --watch",
     "start:dev:products-ms": "PORT=${PORT:-3000} DATABASE_URL=${DATABASE_URL:-postgresql://products_app:123456@localhost:5432/products_db?schema=public} nest start products-ms --watch",
@@ -30,6 +30,8 @@
     "frontend:build": "pnpm --filter frontend build"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1191.0",
+    "@aws-sdk/s3-request-presigner": "^3.1191.0",
     "@nestjs/axios": "^3.0.2",
     "@nestjs/common": "^10.0.0",
     "@nestjs/core": "^10.0.0",

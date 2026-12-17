@@ -12,6 +12,7 @@ import { createHash, randomBytes } from 'crypto';
 
 import { Role } from '@app/common';
 import { envs } from 'src/config';
+import { buildAvatarUrl } from '../avatars/avatar.utils';
 import { LoginUserDto, RegisterUserDto } from './dto';
 
 @Injectable()
@@ -287,8 +288,26 @@ export class AuthService
   }
 
   private toUserResponse(user: User) {
-    const { id, name, email, role, createdAt, updatedAt } = user;
-    return { id, name, email, role, createdAt, updatedAt };
+    const {
+      id,
+      name,
+      email,
+      role,
+      createdAt,
+      updatedAt,
+      avatarKey,
+      avatarStatus,
+    } = user;
+    return {
+      id,
+      name,
+      email,
+      role,
+      createdAt,
+      updatedAt,
+      avatarUrl: buildAvatarUrl(avatarKey),
+      avatarStatus: avatarStatus ?? null,
+    };
   }
 
   private async createSession(userId: string) {

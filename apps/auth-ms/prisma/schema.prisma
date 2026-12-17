@@ -20,15 +20,24 @@ enum Role {
   CUSTOMER
 }
 
+enum AvatarStatus {
+  PROCESSING
+  READY
+}
+
 model User {
-  id        String    @id @default(uuid(7)) @db.Uuid
-  name      String
-  email     String    @unique
-  password  String
-  role      Role      @default(CUSTOMER)
-  createdAt DateTime  @default(now()) @map("created_at")
-  updatedAt DateTime  @updatedAt @map("updated_at")
-  sessions  Session[]
+  id                String        @id @default(uuid(7)) @db.Uuid
+  name              String
+  email             String        @unique
+  password          String
+  role              Role          @default(CUSTOMER)
+  avatarId          String?       @unique @map("avatar_id") @db.Uuid
+  avatarKey         String?       @map("avatar_key")
+  avatarOriginalKey String?       @map("avatar_original_key")
+  avatarStatus      AvatarStatus? @map("avatar_status")
+  createdAt         DateTime      @default(now()) @map("created_at")
+  updatedAt         DateTime      @updatedAt @map("updated_at")
+  sessions          Session[]
 
   @@map("users")
 }

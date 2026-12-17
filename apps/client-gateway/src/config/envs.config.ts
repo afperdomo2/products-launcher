@@ -7,6 +7,7 @@ interface EnvVars {
   SESSION_COOKIE_NAME: string;
   COOKIE_SECURE: boolean;
   SESSION_COOKIE_MAX_AGE_DAYS: number;
+  INTERNAL_API_KEY: string;
 }
 
 const envsSchema = joi
@@ -16,6 +17,7 @@ const envsSchema = joi
     SESSION_COOKIE_NAME: joi.string().default('session'),
     COOKIE_SECURE: joi.boolean().default(process.env.NODE_ENV === 'production'),
     SESSION_COOKIE_MAX_AGE_DAYS: joi.number().integer().min(1).default(30),
+    INTERNAL_API_KEY: joi.string().min(1).required(),
   })
   .unknown(true);
 
@@ -37,4 +39,5 @@ export const envs = {
   cookieSecure: envVars.COOKIE_SECURE,
   sessionCookieMaxAgeMs:
     envVars.SESSION_COOKIE_MAX_AGE_DAYS * 24 * 60 * 60 * 1000,
+  internalApiKey: envVars.INTERNAL_API_KEY,
 };

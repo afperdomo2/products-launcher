@@ -31,6 +31,10 @@ async function bootstrap() {
       'Registro, inicio de sesión, configuración inicial y verificación de sesión.',
     )
     .addTag('Usuarios', 'Gestión de usuarios del sistema.')
+    .addTag(
+      'Imágenes (interno)',
+      'Callback interno de Lambda para avatares. Requiere el header X-Internal-Api-Key.',
+    )
     .addTag('Productos', 'Catálogo y gestión de productos.')
     .addTag('Pedidos', 'Creación, consulta y cambio de estado de pedidos.')
     .addTag('Pagos', 'Órdenes de pago en PayPal, webhooks y notificaciones.')

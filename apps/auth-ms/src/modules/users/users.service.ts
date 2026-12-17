@@ -10,6 +10,8 @@ import { PrismaClient, User } from '@prisma/auth-client';
 import * as bcrypt from 'bcrypt';
 
 import { PaginationDto, Role } from '@app/common';
+import { buildAvatarUrl } from '../avatars/avatar.utils';
+import { AvatarsService } from '../avatars/avatars.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 
@@ -19,6 +21,10 @@ export class UsersService
   implements OnModuleInit, OnModuleDestroy
 {
   private readonly logger = new Logger('UsersService');
+
+  constructor(private readonly avatarsService: AvatarsService) {
+    super();
+  }
 
   async onModuleInit() {
     await this.$connect();
@@ -168,6 +174,7 @@ export class UsersService
     }
 
     const deleted = await this.user.delete({ where: { id } });
+    await this.avatarsService.removeUserObjects(id);
     return this.toUserResponse(deleted);
   }
 
@@ -183,7 +190,25 @@ export class UsersService
   }
 
   private toUserResponse(user: User) {
-    const { id, name, email, role, createdAt, updatedAt } = user;
-    return { id, name, email, role, createdAt, updatedAt };
+    const {
+      id,
+      name,
+      email,
+      role,
+      createdAt,
+      updatedAt,
+      avatarKey,
+      avatarStatus,
+    } = user;
+    return {
+      id,
+      name,
+      email,
+      role,
+      createdAt,
+      updatedAt,
+      avatarUrl: buildAvatarUrl(avatarKey),
+      avatarStatus: avatarStatus ?? null,
+    };
   }
 }
