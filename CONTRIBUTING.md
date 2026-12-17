@@ -22,8 +22,8 @@ make db-migrate-deploy          # migraciones de orders-ms, products-ms y auth-m
 make dev                        # 5 microservicios + frontend en watch
 ```
 
-En `.env` completá manualmente `JWT_SECRET` (`openssl rand -hex 32`) y las credenciales de PayPal
-(`PAYPAL_CLIENT_ID`, `PAYPAL_SECRET`). **Nunca** commitees `.env`, `frontend/.env` ni secretos reales.
+En `.env` completá manualmente las credenciales de PayPal (`PAYPAL_CLIENT_ID`, `PAYPAL_SECRET`). La
+sesión por cookie tiene defaults y variables opcionales (`SESSION_TTL_DAYS`, `SESSION_MAX_DAYS`, `COOKIE_SECURE`). **Nunca** commitees `.env`, `frontend/.env` ni secretos reales.
 
 ## Flujo de trabajo
 

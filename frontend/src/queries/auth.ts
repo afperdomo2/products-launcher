@@ -42,7 +42,7 @@ export function useLoginMutation() {
     mutationFn: ({ email, password }: LoginVariables) =>
       authApi.login(email, password),
     onSuccess: async (res) => {
-      authStore.setToken(res.token);
+      authStore.setAuthenticated(true);
       queryClient.setQueryData(authKeys.me, res.user);
       if (res.user.role === 'CUSTOMER') {
         await syncGuestFavorites(queryClient);
@@ -59,7 +59,7 @@ export function useRegisterMutation() {
     mutationFn: ({ name, email, password }: RegisterVariables) =>
       authApi.register(name, email, password),
     onSuccess: async (res) => {
-      authStore.setToken(res.token);
+      authStore.setAuthenticated(true);
       queryClient.setQueryData(authKeys.me, res.user);
       if (res.user.role === 'CUSTOMER') {
         await syncGuestFavorites(queryClient);
@@ -87,12 +87,15 @@ async function syncGuestFavorites(
 }
 
 export function useSetupMutation() {
+  const authStore = useAuthStore();
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: ({ name, email, password }: SetupVariables) =>
       authApi.setup(name, email, password),
-    onSuccess: () => {
+    onSuccess: (res) => {
+      authStore.setAuthenticated(true);
+      queryClient.setQueryData(authKeys.me, res.user);
       queryClient.setQueryData(authKeys.systemUser, true);
     },
   });

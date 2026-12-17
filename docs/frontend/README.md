@@ -14,7 +14,7 @@ SPA **Vue 3 + Vite + TanStack Query Vue + Pinia + Vue Router + TypeScript** en `
 
 ```
 frontend/src/
-  api/            clientes axios (baseURL /api, token en localStorage) y getApiErrorMessage
+  api/            clientes axios (baseURL /api, cookie de sesión HttpOnly y header CSRF automático) y getApiErrorMessage
   components/
     ui/           componentes base reutilizables (BaseButton, BaseInput, BaseSelect,
                   BaseModal, BaseTable, BasePagination, BaseToggle, BaseBadge,
@@ -28,7 +28,7 @@ frontend/src/
   queries/        hooks de TanStack Query Vue por dominio: queries, mutations, claves e invalidación
   queryClient.ts  QueryClient global (staleTime, gcTime, retry y reintentos de mutaciones)
   router/         rutas y guardas (setup inicial, auth)
-  stores/         Pinia solo estado de cliente: auth (token de sesión) y cart (carrito/UI)
+  stores/         Pinia solo estado de cliente: auth (sesión autenticada/resuelta) y cart (carrito/UI)
   types/          interfaces y DTOs compartidos
   validations/    schemas zod/vee-validate (schemas.ts)
   views/          una vista por ruta
@@ -37,7 +37,7 @@ frontend/src/
 - Alias `@/` → `frontend/src`.
 - `<script setup lang="ts">` en todos los SFC; estilos **scoped**.
 - Sin Tailwind ni librería de UI: CSS propio con variables/colores hardcodeados del diseño actual.
-- Estado de servidor con **TanStack Query Vue** (`queries/<dominio>.ts`): `useQuery`, `useInfiniteQuery`, `useMutation`, invalidación de claves y `placeholderData: keepPreviousData` en listados paginados. Pinia queda solo para estado de cliente (`auth` guarda el token; `cart` guarda ítems y UI).
+- Estado de servidor con **TanStack Query Vue** (`queries/<dominio>.ts`): `useQuery`, `useInfiniteQuery`, `useMutation`, invalidación de claves y `placeholderData: keepPreviousData` en listados paginados. Pinia queda solo para estado de cliente (`auth` guarda si la sesión está autenticada/resuelta; `cart` guarda ítems y UI).
 - Las vistas consumen los hooks y derivan `loading` (`isPending`/`isFetching`), `error` (con `getApiErrorMessage`) y `meta` desde la query; las mutaciones invalidan las claves afectadas y exponen `isPending` a los formularios.
 - El interceptor de axios mantiene el redirect a `/login` en 401 y los toasts globales de 400/404/500; en las vistas se muestra el error de query/mutation salvo casos puntuales donde basta el toast.
 

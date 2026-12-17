@@ -7,11 +7,11 @@ import {
 export const Token = createParamDecorator(
   (data: unknown, ctx: ExecutionContext) => {
     const request = ctx.switchToHttp().getRequest();
-    if (!request.token) {
+    if (!request.sessionToken) {
       throw new InternalServerErrorException(
-        'Token not found in request (JwtAuthGuard called?)',
+        'Session token not found in request (SessionAuthGuard called?)',
       );
     }
-    return request.token;
+    return request.sessionToken;
   },
 );

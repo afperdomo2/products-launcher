@@ -13,7 +13,6 @@ import {
 import { ClientProxy, RpcException } from '@nestjs/microservices';
 import {
   ApiBadRequestResponse,
-  ApiBearerAuth,
   ApiCreatedResponse,
   ApiForbiddenResponse,
   ApiNotFoundResponse,
@@ -46,7 +45,6 @@ export class ProductsController {
 
   @Roles(Role.ADMIN)
   @Post()
-  @ApiBearerAuth()
   @ApiOperation({
     summary: 'Crear un producto 🔒',
     description:
@@ -61,7 +59,7 @@ export class ProductsController {
     type: ErrorResponseDto,
   })
   @ApiUnauthorizedResponse({
-    description: 'Token inválido o ausente',
+    description: 'Sesión inválida o ausente',
     type: ErrorResponseDto,
   })
   @ApiForbiddenResponse({
@@ -89,7 +87,6 @@ export class ProductsController {
 
   @Roles(Role.ADMIN)
   @Get('admin')
-  @ApiBearerAuth()
   @ApiOperation({
     summary: 'Listar todos los productos 🔒',
     description:
@@ -100,7 +97,7 @@ export class ProductsController {
     type: ProductListResponseDto,
   })
   @ApiUnauthorizedResponse({
-    description: 'Token inválido o ausente',
+    description: 'Sesión inválida o ausente',
     type: ErrorResponseDto,
   })
   @ApiForbiddenResponse({
@@ -141,7 +138,6 @@ export class ProductsController {
 
   @Roles(Role.ADMIN)
   @Patch(':id')
-  @ApiBearerAuth()
   @ApiOperation({
     summary: 'Actualizar un producto 🔒',
     description:
@@ -161,7 +157,7 @@ export class ProductsController {
     type: ErrorResponseDto,
   })
   @ApiUnauthorizedResponse({
-    description: 'Token inválido o ausente',
+    description: 'Sesión inválida o ausente',
     type: ErrorResponseDto,
   })
   @ApiForbiddenResponse({
@@ -187,7 +183,6 @@ export class ProductsController {
 
   @Roles(Role.ADMIN)
   @Delete(':id')
-  @ApiBearerAuth()
   @ApiOperation({
     summary: 'Eliminar un producto 🔒',
     description:
@@ -203,7 +198,7 @@ export class ProductsController {
     type: ProductResponseDto,
   })
   @ApiUnauthorizedResponse({
-    description: 'Token inválido o ausente',
+    description: 'Sesión inválida o ausente',
     type: ErrorResponseDto,
   })
   @ApiForbiddenResponse({

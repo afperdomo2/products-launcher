@@ -180,37 +180,38 @@
     <div class="header">
       <p class="header-eyebrow">DOCS · MER · POSTGRESQL</p>
       <h1>Modelo entidad-relación · 3 bases PostgreSQL</h1>
-      <p class="subtitle">Seis entidades repartidas en tres bases lógicas, una por microservicio. Las líneas continuas son claves foráneas reales dentro de <code>products_db</code> y <code>orders_db</code>; las discontinuas son referencias lógicas entre servicios, sin integridad referencial en la base. <code>#</code> marca clave primaria y <code>→</code> referencias.</p>
+      <p class="subtitle">Siete entidades repartidas en tres bases lógicas, una por microservicio. Las líneas continuas son claves foráneas reales dentro de <code>auth_db</code>, <code>products_db</code> y <code>orders_db</code>; las discontinuas son referencias lógicas entre servicios, sin integridad referencial entre bases. <code>#</code> marca clave primaria y <code>→</code> referencias.</p>
     </div>
 
     <div class="diagram-container">
-      <svg viewBox="0 0 1280 980" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="database-mer-title database-mer-desc">
+      <svg viewBox="0 0 1280 1220" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="database-mer-title database-mer-desc">
         <title id="database-mer-title">Modelo entidad-relación — Products Launcher</title>
-        <desc id="database-mer-desc">Diagrama entidad-relación con las tablas users, Product, Favorite, Order, OrderItem y PaidOrder distribuidas en auth_db, products_db y orders_db, con referencias lógicas entre servicios y claves foráneas reales dentro de products_db y orders_db.</desc>
+        <desc id="database-mer-desc">Diagrama entidad-relación con las tablas users, sessions, Product, Favorite, Order, OrderItem y PaidOrder distribuidas en auth_db, products_db y orders_db, con referencias lógicas entre servicios y claves foráneas reales dentro de auth_db, products_db y orders_db.</desc>
 
-        <rect width="1280" height="980" fill="#f8f9fb"/>
+        <rect width="1280" height="1220" fill="#f8f9fb"/>
 
         <!-- Zonas de base lógica -->
-        <rect x="40" y="108" width="328" height="256" rx="8" fill="rgba(31,36,48,0.02)" stroke="rgba(31,36,48,0.20)" stroke-width="1" stroke-dasharray="4,4"/>
-        <rect x="40" y="424" width="328" height="468" rx="8" fill="rgba(31,36,48,0.02)" stroke="rgba(31,36,48,0.20)" stroke-width="1" stroke-dasharray="4,4"/>
-        <rect x="560" y="108" width="680" height="572" rx="8" fill="rgba(31,36,48,0.02)" stroke="rgba(31,36,48,0.20)" stroke-width="1" stroke-dasharray="4,4"/>
+        <rect x="40" y="108" width="328" height="496" rx="8" fill="rgba(31,36,48,0.02)" stroke="rgba(31,36,48,0.20)" stroke-width="1" stroke-dasharray="4,4"/>
+        <rect x="40" y="664" width="328" height="468" rx="8" fill="rgba(31,36,48,0.02)" stroke="rgba(31,36,48,0.20)" stroke-width="1" stroke-dasharray="4,4"/>
+        <rect x="560" y="108" width="680" height="812" rx="8" fill="rgba(31,36,48,0.02)" stroke="rgba(31,36,48,0.20)" stroke-width="1" stroke-dasharray="4,4"/>
 
         <!-- Líneas de relación (detrás de etiquetas y nodos) -->
+        <line x1="204" y1="340" x2="204" y2="372" stroke="#5b6577" stroke-width="1.2"/>
         <line x1="344" y1="240" x2="740" y2="240" stroke="#5b6577" stroke-width="1" stroke-dasharray="5,4"/>
-        <line x1="344" y1="536" x2="584" y2="536" stroke="#5b6577" stroke-width="1" stroke-dasharray="5,4"/>
-        <line x1="848" y1="360" x2="848" y2="456" stroke="#5b6577" stroke-width="1.2"/>
-        <line x1="952" y1="360" x2="952" y2="456" stroke="#5b6577" stroke-width="1.2"/>
-        <line x1="204" y1="696" x2="204" y2="728" stroke="#5b6577" stroke-width="1.2"/>
+        <line x1="344" y1="776" x2="584" y2="776" stroke="#5b6577" stroke-width="1" stroke-dasharray="5,4"/>
+        <line x1="848" y1="360" x2="848" y2="696" stroke="#5b6577" stroke-width="1.2"/>
+        <line x1="952" y1="360" x2="952" y2="696" stroke="#5b6577" stroke-width="1.2"/>
+        <line x1="204" y1="936" x2="204" y2="968" stroke="#5b6577" stroke-width="1.2"/>
         <line x1="64" y1="240" x2="24" y2="240" stroke="#5b6577" stroke-width="1" stroke-dasharray="5,4"/>
-        <line x1="24" y1="240" x2="24" y2="798" stroke="#5b6577" stroke-width="1" stroke-dasharray="5,4"/>
-        <line x1="24" y1="798" x2="64" y2="798" stroke="#5b6577" stroke-width="1" stroke-dasharray="5,4"/>
+        <line x1="24" y1="240" x2="24" y2="1038" stroke="#5b6577" stroke-width="1" stroke-dasharray="5,4"/>
+        <line x1="24" y1="1038" x2="64" y2="1038" stroke="#5b6577" stroke-width="1" stroke-dasharray="5,4"/>
 
         <!-- Etiquetas de zona -->
         <rect x="48" y="112" width="132" height="12" rx="2" fill="#f8f9fb"/>
         <text x="56" y="121" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">AUTH_DB · AUTH_APP</text>
 
-        <rect x="48" y="428" width="176" height="12" rx="2" fill="#f8f9fb"/>
-        <text x="56" y="437" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">PRODUCTS_DB · PRODUCTS_APP</text>
+        <rect x="48" y="668" width="176" height="12" rx="2" fill="#f8f9fb"/>
+        <text x="56" y="677" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">PRODUCTS_DB · PRODUCTS_APP</text>
 
         <rect x="568" y="112" width="152" height="12" rx="2" fill="#f8f9fb"/>
         <text x="576" y="121" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">ORDERS_DB · ORDERS_APP</text>
@@ -222,46 +223,54 @@
         <rect x="712" y="222" width="16" height="12" rx="2" fill="#f8f9fb"/>
         <text x="720" y="231" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" font-weight="600" text-anchor="middle">N</text>
         <rect x="500" y="222" width="84" height="12" rx="2" fill="#f8f9fb"/>
-        <text x="542" y="231" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">SIN FK · JWT</text>
+        <text x="542" y="231" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">SIN FK · sesión</text>
+
+        <!-- User — Session -->
+        <rect x="212" y="342" width="12" height="10" rx="2" fill="#f8f9fb"/>
+        <text x="218" y="350" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" font-weight="600" text-anchor="middle">1</text>
+        <rect x="212" y="360" width="12" height="10" rx="2" fill="#f8f9fb"/>
+        <text x="218" y="368" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" font-weight="600" text-anchor="middle">N</text>
+        <rect x="232" y="351" width="84" height="10" rx="2" fill="#f8f9fb"/>
+        <text x="274" y="359" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">FK · CASCADE</text>
 
         <!-- Product — OrderItem -->
-        <rect x="356" y="518" width="12" height="12" rx="2" fill="#f8f9fb"/>
-        <text x="362" y="527" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" font-weight="600" text-anchor="middle">1</text>
-        <rect x="556" y="518" width="16" height="12" rx="2" fill="#f8f9fb"/>
-        <text x="564" y="527" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" font-weight="600" text-anchor="middle">N</text>
-        <rect x="420" y="518" width="88" height="12" rx="2" fill="#f8f9fb"/>
-        <text x="464" y="527" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">SIN FK · NATS</text>
+        <rect x="356" y="758" width="12" height="12" rx="2" fill="#f8f9fb"/>
+        <text x="362" y="767" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" font-weight="600" text-anchor="middle">1</text>
+        <rect x="556" y="758" width="16" height="12" rx="2" fill="#f8f9fb"/>
+        <text x="564" y="767" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" font-weight="600" text-anchor="middle">N</text>
+        <rect x="420" y="758" width="88" height="12" rx="2" fill="#f8f9fb"/>
+        <text x="464" y="767" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">SIN FK · NATS</text>
 
         <!-- Product — Favorite -->
-        <rect x="212" y="698" width="12" height="10" rx="2" fill="#f8f9fb"/>
-        <text x="218" y="706" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" font-weight="600" text-anchor="middle">1</text>
-        <rect x="212" y="716" width="12" height="10" rx="2" fill="#f8f9fb"/>
-        <text x="218" y="724" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" font-weight="600" text-anchor="middle">N</text>
-        <rect x="232" y="708" width="84" height="10" rx="2" fill="#f8f9fb"/>
-        <text x="274" y="716" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">FK · CASCADE</text>
+        <rect x="212" y="938" width="12" height="10" rx="2" fill="#f8f9fb"/>
+        <text x="218" y="946" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" font-weight="600" text-anchor="middle">1</text>
+        <rect x="212" y="956" width="12" height="10" rx="2" fill="#f8f9fb"/>
+        <text x="218" y="964" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" font-weight="600" text-anchor="middle">N</text>
+        <rect x="232" y="948" width="84" height="10" rx="2" fill="#f8f9fb"/>
+        <text x="274" y="956" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">FK · CASCADE</text>
 
         <!-- User — Favorite -->
         <rect x="40" y="234" width="12" height="12" rx="2" fill="#f8f9fb"/>
         <text x="46" y="243" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" font-weight="600" text-anchor="middle">1</text>
-        <rect x="40" y="792" width="12" height="12" rx="2" fill="#f8f9fb"/>
-        <text x="46" y="801" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" font-weight="600" text-anchor="middle">N</text>
-        <text x="16" y="520" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em" transform="rotate(-90 16 520)">SIN FK · JWT</text>
+        <rect x="40" y="1032" width="12" height="12" rx="2" fill="#f8f9fb"/>
+        <text x="46" y="1041" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" font-weight="600" text-anchor="middle">N</text>
+        <text x="16" y="639" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em" transform="rotate(-90 16 639)">SIN FK · sesión</text>
 
         <!-- Order — OrderItem -->
         <rect x="828" y="372" width="12" height="12" rx="2" fill="#f8f9fb"/>
         <text x="834" y="381" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" font-weight="600" text-anchor="middle">1</text>
-        <rect x="824" y="432" width="16" height="12" rx="2" fill="#f8f9fb"/>
-        <text x="832" y="441" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" font-weight="600" text-anchor="middle">N</text>
-        <rect x="752" y="396" width="88" height="12" rx="2" fill="#f8f9fb"/>
-        <text x="796" y="405" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">FK · SET NULL</text>
+        <rect x="824" y="674" width="16" height="12" rx="2" fill="#f8f9fb"/>
+        <text x="832" y="683" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" font-weight="600" text-anchor="middle">N</text>
+        <rect x="752" y="504" width="88" height="12" rx="2" fill="#f8f9fb"/>
+        <text x="796" y="513" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">FK · SET NULL</text>
 
         <!-- Order — PaidOrder -->
         <rect x="960" y="372" width="12" height="12" rx="2" fill="#f8f9fb"/>
         <text x="966" y="381" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" font-weight="600" text-anchor="middle">1</text>
-        <rect x="960" y="432" width="32" height="12" rx="2" fill="#f8f9fb"/>
-        <text x="976" y="441" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" font-weight="600" text-anchor="middle">0..1</text>
-        <rect x="960" y="396" width="88" height="12" rx="2" fill="#f8f9fb"/>
-        <text x="1004" y="405" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">FK · RESTRICT</text>
+        <rect x="960" y="674" width="32" height="12" rx="2" fill="#f8f9fb"/>
+        <text x="976" y="683" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" font-weight="600" text-anchor="middle">0..1</text>
+        <rect x="960" y="504" width="88" height="12" rx="2" fill="#f8f9fb"/>
+        <text x="1004" y="513" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">FK · RESTRICT</text>
 
         <!-- Entidad: User -->
         <rect x="64" y="140" width="280" height="200" rx="6" fill="#f8f9fb"/>
@@ -286,49 +295,70 @@
         <text x="80" y="328" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">updated_at</text>
         <text x="328" y="328" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">timestamp</text>
 
+        <!-- Entidad: Session -->
+        <rect x="64" y="372" width="280" height="200" rx="6" fill="#f8f9fb"/>
+        <rect x="64" y="372" width="280" height="200" rx="6" fill="#ffffff" stroke="#1f2430" stroke-width="1"/>
+        <rect x="64" y="372" width="280" height="48" rx="6" fill="rgba(31,36,48,0.04)"/>
+        <rect x="64" y="412" width="280" height="8" fill="rgba(31,36,48,0.04)"/>
+        <line x1="64" y1="420" x2="344" y2="420" stroke="rgba(31,36,48,0.22)" stroke-width="1"/>
+        <text x="80" y="390" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">ENTITY</text>
+        <text x="80" y="409" fill="#1f2430" font-size="14" font-weight="600" font-family="'Geist', sans-serif">Session</text>
+        <text x="80" y="440" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace"># id</text>
+        <text x="328" y="440" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">uuid</text>
+        <text x="80" y="460" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">token_hash</text>
+        <text x="328" y="460" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">text · unique</text>
+        <text x="80" y="480" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">→ user_id</text>
+        <text x="328" y="480" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">uuid</text>
+        <text x="80" y="500" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">created_at</text>
+        <text x="328" y="500" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">timestamp</text>
+        <text x="80" y="520" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">last_used_at</text>
+        <text x="328" y="520" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">timestamp</text>
+        <text x="80" y="540" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">expires_at</text>
+        <text x="328" y="540" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">timestamp</text>
+        <text x="80" y="560" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">revoked_at</text>
+        <text x="328" y="560" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">timestamp · null</text>
+
         <!-- Entidad: Product -->
-        <rect x="64" y="456" width="280" height="240" rx="6" fill="#f8f9fb"/>
-        <rect x="64" y="456" width="280" height="240" rx="6" fill="#ffffff" stroke="#1f2430" stroke-width="1"/>
-        <rect x="64" y="456" width="280" height="48" rx="6" fill="rgba(31,36,48,0.04)"/>
-        <rect x="64" y="496" width="280" height="8" fill="rgba(31,36,48,0.04)"/>
-        <line x1="64" y1="504" x2="344" y2="504" stroke="rgba(31,36,48,0.22)" stroke-width="1"/>
-        <text x="80" y="474" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">ENTITY</text>
-        <text x="80" y="493" fill="#1f2430" font-size="14" font-weight="600" font-family="'Geist', sans-serif">Product</text>
-        <text x="80" y="524" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace"># id</text>
-        <text x="328" y="524" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">uuid</text>
-        <text x="80" y="544" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">name</text>
-        <text x="328" y="544" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">text</text>
-        <text x="80" y="564" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">description</text>
-        <text x="328" y="564" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">text</text>
-        <text x="80" y="584" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">price</text>
-        <text x="328" y="584" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">float</text>
-        <text x="80" y="604" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">stock</text>
-        <text x="328" y="604" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">int</text>
-        <text x="80" y="624" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">available</text>
-        <text x="328" y="624" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">bool</text>
-        <text x="80" y="644" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">createdAt</text>
-        <text x="328" y="644" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">timestamp</text>
-        <text x="80" y="664" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">updatedAt</text>
-        <text x="328" y="664" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">timestamp</text>
-        <text x="80" y="684" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">deletedAt</text>
-        <text x="328" y="684" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">timestamp · null</text>
+        <rect x="64" y="696" width="280" height="240" rx="6" fill="#f8f9fb"/>
+        <rect x="64" y="696" width="280" height="240" rx="6" fill="#ffffff" stroke="#1f2430" stroke-width="1"/>
+        <rect x="64" y="696" width="280" height="48" rx="6" fill="rgba(31,36,48,0.04)"/>
+        <rect x="64" y="736" width="280" height="8" fill="rgba(31,36,48,0.04)"/>
+        <line x1="64" y1="744" x2="344" y2="744" stroke="rgba(31,36,48,0.22)" stroke-width="1"/>
+        <text x="80" y="714" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">ENTITY</text>
+        <text x="80" y="733" fill="#1f2430" font-size="14" font-weight="600" font-family="'Geist', sans-serif">Product</text>
+        <text x="80" y="764" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace"># id</text>
+        <text x="328" y="764" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">uuid</text>
+        <text x="80" y="784" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">name</text>
+        <text x="328" y="784" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">text</text>
+        <text x="80" y="804" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">description</text>
+        <text x="328" y="804" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">text</text>
+        <text x="80" y="824" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">price</text>
+        <text x="328" y="824" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">float</text>
+        <text x="80" y="844" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">stock</text>
+        <text x="328" y="844" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">int</text>
+        <text x="80" y="864" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">available</text>
+        <text x="328" y="864" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">bool</text>
+        <text x="80" y="884" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">createdAt</text>
+        <text x="328" y="884" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">timestamp</text>
+        <text x="80" y="904" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">updatedAt</text>
+        <text x="328" y="904" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">timestamp</text>
+        <text x="80" y="924" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">deletedAt</text>
+        <text x="328" y="924" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">timestamp · null</text>
 
         <!-- Entidad: Favorite -->
-        <rect x="64" y="728" width="280" height="140" rx="6" fill="#f8f9fb"/>
-        <rect x="64" y="728" width="280" height="140" rx="6" fill="#ffffff" stroke="#1f2430" stroke-width="1"/>
-        <rect x="64" y="728" width="280" height="48" rx="6" fill="rgba(31,36,48,0.04)"/>
-        <rect x="64" y="944" width="280" height="8" fill="rgba(31,36,48,0.04)"/>
-        <line x1="64" y1="952" x2="344" y2="952" stroke="rgba(31,36,48,0.22)" stroke-width="1"/>
-        <text x="80" y="746" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">ENTITY</text>
-        <text x="80" y="765" fill="#1f2430" font-size="14" font-weight="600" font-family="'Geist', sans-serif">Favorite</text>
-        <text x="80" y="796" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace"># id</text>
-        <text x="328" y="796" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">uuid</text>
-        <text x="80" y="816" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">→ userId</text>
-        <text x="328" y="816" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">uuid</text>
-        <text x="80" y="836" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">→ productId</text>
-        <text x="328" y="836" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">uuid</text>
-        <text x="80" y="856" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">createdAt</text>
-        <text x="328" y="856" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">timestamp</text>
+        <rect x="64" y="968" width="280" height="140" rx="6" fill="#f8f9fb"/>
+        <rect x="64" y="968" width="280" height="140" rx="6" fill="#ffffff" stroke="#1f2430" stroke-width="1"/>
+        <rect x="64" y="968" width="280" height="48" rx="6" fill="rgba(31,36,48,0.04)"/>
+        <text x="80" y="986" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">ENTITY</text>
+        <text x="80" y="1005" fill="#1f2430" font-size="14" font-weight="600" font-family="'Geist', sans-serif">Favorite</text>
+        <text x="80" y="1036" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace"># id</text>
+        <text x="328" y="1036" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">uuid</text>
+        <text x="80" y="1056" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">→ userId</text>
+        <text x="328" y="1056" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">uuid</text>
+        <text x="80" y="1076" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">→ productId</text>
+        <text x="328" y="1076" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">uuid</text>
+        <text x="80" y="1096" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">createdAt</text>
+        <text x="328" y="1096" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">timestamp</text>
 
         <!-- Entidad focal: Order -->
         <rect x="740" y="140" width="320" height="220" rx="6" fill="#f8f9fb"/>
@@ -356,64 +386,64 @@
         <text x="1044" y="348" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">timestamp</text>
 
         <!-- Entidad: OrderItem -->
-        <rect x="584" y="456" width="300" height="160" rx="6" fill="#f8f9fb"/>
-        <rect x="584" y="456" width="300" height="160" rx="6" fill="#ffffff" stroke="#1f2430" stroke-width="1"/>
-        <rect x="584" y="456" width="300" height="48" rx="6" fill="rgba(31,36,48,0.04)"/>
-        <rect x="584" y="496" width="300" height="8" fill="rgba(31,36,48,0.04)"/>
-        <line x1="584" y1="504" x2="884" y2="504" stroke="rgba(31,36,48,0.22)" stroke-width="1"/>
-        <text x="600" y="474" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">ENTITY</text>
-        <text x="600" y="493" fill="#1f2430" font-size="14" font-weight="600" font-family="'Geist', sans-serif">OrderItem</text>
-        <text x="600" y="524" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace"># id</text>
-        <text x="868" y="524" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">uuid</text>
-        <text x="600" y="544" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">→ order_id</text>
-        <text x="868" y="544" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">uuid · null</text>
-        <text x="600" y="564" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">→ product_id</text>
-        <text x="868" y="564" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">uuid</text>
-        <text x="600" y="584" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">quantity</text>
-        <text x="868" y="584" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">int</text>
-        <text x="600" y="604" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">price</text>
-        <text x="868" y="604" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">float</text>
+        <rect x="584" y="696" width="300" height="160" rx="6" fill="#f8f9fb"/>
+        <rect x="584" y="696" width="300" height="160" rx="6" fill="#ffffff" stroke="#1f2430" stroke-width="1"/>
+        <rect x="584" y="696" width="300" height="48" rx="6" fill="rgba(31,36,48,0.04)"/>
+        <rect x="584" y="736" width="300" height="8" fill="rgba(31,36,48,0.04)"/>
+        <line x1="584" y1="744" x2="884" y2="744" stroke="rgba(31,36,48,0.22)" stroke-width="1"/>
+        <text x="600" y="714" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">ENTITY</text>
+        <text x="600" y="733" fill="#1f2430" font-size="14" font-weight="600" font-family="'Geist', sans-serif">OrderItem</text>
+        <text x="600" y="764" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace"># id</text>
+        <text x="868" y="764" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">uuid</text>
+        <text x="600" y="784" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">→ order_id</text>
+        <text x="868" y="784" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">uuid · null</text>
+        <text x="600" y="804" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">→ product_id</text>
+        <text x="868" y="804" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">uuid</text>
+        <text x="600" y="824" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">quantity</text>
+        <text x="868" y="824" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">int</text>
+        <text x="600" y="844" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">price</text>
+        <text x="868" y="844" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">float</text>
 
         <!-- Entidad: PaidOrder -->
-        <rect x="916" y="456" width="300" height="200" rx="6" fill="#f8f9fb"/>
-        <rect x="916" y="456" width="300" height="200" rx="6" fill="#ffffff" stroke="#1f2430" stroke-width="1"/>
-        <rect x="916" y="456" width="300" height="48" rx="6" fill="rgba(31,36,48,0.04)"/>
-        <rect x="916" y="496" width="300" height="8" fill="rgba(31,36,48,0.04)"/>
-        <line x1="916" y1="504" x2="1216" y2="504" stroke="rgba(31,36,48,0.22)" stroke-width="1"/>
-        <text x="932" y="474" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">ENTITY</text>
-        <text x="932" y="493" fill="#1f2430" font-size="14" font-weight="600" font-family="'Geist', sans-serif">PaidOrder</text>
-        <text x="932" y="524" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace"># id</text>
-        <text x="1200" y="524" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">uuid</text>
-        <text x="932" y="544" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">→ order_id</text>
-        <text x="1200" y="544" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">uuid · unique</text>
-        <text x="932" y="564" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">payment_id</text>
-        <text x="1200" y="564" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">text · unique</text>
-        <text x="932" y="584" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">total_paid</text>
-        <text x="1200" y="584" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">float</text>
-        <text x="932" y="604" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">currency</text>
-        <text x="1200" y="604" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">text</text>
-        <text x="932" y="624" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">created_at</text>
-        <text x="1200" y="624" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">timestamp</text>
-        <text x="932" y="644" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">updated_at</text>
-        <text x="1200" y="644" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">timestamp</text>
+        <rect x="916" y="696" width="300" height="200" rx="6" fill="#f8f9fb"/>
+        <rect x="916" y="696" width="300" height="200" rx="6" fill="#ffffff" stroke="#1f2430" stroke-width="1"/>
+        <rect x="916" y="696" width="300" height="48" rx="6" fill="rgba(31,36,48,0.04)"/>
+        <rect x="916" y="736" width="300" height="8" fill="rgba(31,36,48,0.04)"/>
+        <line x1="916" y1="744" x2="1216" y2="744" stroke="rgba(31,36,48,0.22)" stroke-width="1"/>
+        <text x="932" y="714" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">ENTITY</text>
+        <text x="932" y="733" fill="#1f2430" font-size="14" font-weight="600" font-family="'Geist', sans-serif">PaidOrder</text>
+        <text x="932" y="764" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace"># id</text>
+        <text x="1200" y="764" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">uuid</text>
+        <text x="932" y="784" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">→ order_id</text>
+        <text x="1200" y="784" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">uuid · unique</text>
+        <text x="932" y="804" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">payment_id</text>
+        <text x="1200" y="804" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">text · unique</text>
+        <text x="932" y="824" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">total_paid</text>
+        <text x="1200" y="824" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">float</text>
+        <text x="932" y="844" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">currency</text>
+        <text x="1200" y="844" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">text</text>
+        <text x="932" y="864" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">created_at</text>
+        <text x="1200" y="864" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">timestamp</text>
+        <text x="932" y="884" fill="#1f2430" font-size="10" font-family="'Geist Mono', monospace">updated_at</text>
+        <text x="1200" y="884" fill="#5b6577" font-size="10" font-family="'Geist Mono', monospace" text-anchor="end">timestamp</text>
 
         <!-- Leyenda -->
-        <line x1="40" y1="928" x2="1240" y2="928" stroke="rgba(31,36,48,0.10)" stroke-width="0.8"/>
-        <text x="40" y="956" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEYENDA</text>
+        <line x1="40" y1="1168" x2="1240" y2="1168" stroke="rgba(31,36,48,0.10)" stroke-width="0.8"/>
+        <text x="40" y="1196" fill="#5b6577" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEYENDA</text>
 
-        <line x1="112" y1="952" x2="144" y2="952" stroke="#5b6577" stroke-width="1.2"/>
-        <text x="152" y="956" fill="#5b6577" font-size="9" font-family="'Geist', sans-serif">FK real (products_db / orders_db)</text>
+        <line x1="112" y1="1192" x2="144" y2="1192" stroke="#5b6577" stroke-width="1.2"/>
+        <text x="152" y="1196" fill="#5b6577" font-size="9" font-family="'Geist', sans-serif">FK real (auth_db, products_db, orders_db)</text>
 
-        <line x1="380" y1="952" x2="412" y2="952" stroke="#5b6577" stroke-width="1" stroke-dasharray="5,4"/>
-        <text x="420" y="956" fill="#5b6577" font-size="9" font-family="'Geist', sans-serif">referencia lógica (sin FK)</text>
+        <line x1="380" y1="1192" x2="412" y2="1192" stroke="#5b6577" stroke-width="1" stroke-dasharray="5,4"/>
+        <text x="420" y="1196" fill="#5b6577" font-size="9" font-family="'Geist', sans-serif">referencia lógica (sin FK)</text>
 
-        <rect x="620" y="944" width="14" height="12" rx="2" fill="rgba(47,99,199,0.08)" stroke="#2f63c7" stroke-width="1"/>
-        <text x="642" y="956" fill="#5b6577" font-size="9" font-family="'Geist', sans-serif">agregado raíz (Order)</text>
+        <rect x="620" y="1184" width="14" height="12" rx="2" fill="rgba(47,99,199,0.08)" stroke="#2f63c7" stroke-width="1"/>
+        <text x="642" y="1196" fill="#5b6577" font-size="9" font-family="'Geist', sans-serif">agregado raíz (Order)</text>
 
-        <text x="790" y="956" fill="#5b6577" font-size="9" font-family="'Geist', sans-serif"># PK · → referencia</text>
+        <text x="790" y="1196" fill="#5b6577" font-size="9" font-family="'Geist', sans-serif"># PK · → referencia</text>
 
-        <text x="930" y="956" fill="#5b6577" font-size="9" font-family="'Geist Mono', monospace" font-weight="600">1 : N</text>
-        <text x="970" y="956" fill="#5b6577" font-size="9" font-family="'Geist', sans-serif">cardinalidad</text>
+        <text x="930" y="1196" fill="#5b6577" font-size="9" font-family="'Geist Mono', monospace" font-weight="600">1 : N</text>
+        <text x="970" y="1196" fill="#5b6577" font-size="9" font-family="'Geist', sans-serif">cardinalidad</text>
       </svg>
     </div>
 
@@ -422,8 +452,8 @@
         <p class="eyebrow">REFERENCIAS ENTRE BASES</p>
         <div class="card-header"><span class="card-dot muted"></span><h3>Sin FKs entre servicios</h3></div>
         <ul>
-          <li><code>Order.user_id</code> → <code>users.id</code>: el gateway copia el <code>id</code> del JWT verificado.</li>
-          <li><code>Favorite.userId</code> → <code>users.id</code>: el gateway toma el <code>userId</code> del JWT.</li>
+          <li><code>Order.user_id</code> → <code>users.id</code>: el gateway copia el <code>id</code> del usuario de la sesión verificada en <code>auth-ms</code>.</li>
+          <li><code>Favorite.userId</code> → <code>users.id</code>: el gateway toma el <code>userId</code> de la sesión verificada.</li>
           <li><code>OrderItem.product_id</code> → <code>"Product".id</code>: <code>orders-ms</code> valida por NATS con <code>validateProducts</code>.</li>
           <li><code>Favorite.productId</code> → <code>"Product".id</code>: FK real en <code>products_db</code> con <code>ON DELETE CASCADE</code>.</li>
           <li>No hay transacciones ni integridad referencial entre bases.</li>
@@ -431,7 +461,7 @@
       </div>
       <div class="card">
         <p class="eyebrow">ORDERS_DB · AGREGADO</p>
-        <div class="card-header"><span class="card-dot accent"></span><h3>Order concentra las FKs reales</h3></div>
+        <div class="card-header"><span class="card-dot accent"></span><h3>Order concentra las FKs de orders_db</h3></div>
         <ul>
           <li><code>OrderItem.order_id</code> nullable, <code>ON DELETE SET NULL</code>.</li>
           <li><code>PaidOrder.order_id</code> único, <code>ON DELETE RESTRICT</code>; relación 1:0..1.</li>
@@ -444,7 +474,7 @@
         <ul>
           <li>Todas las PK y referencias son <code>uuid</code> v7 generadas por Prisma.</li>
           <li>Montos en <code>double precision</code> (Prisma <code>Float</code>).</li>
-          <li>Sin seeds; baseline <code>20261216150000_init</code> y migraciones incrementales por servicio.</li>
+          <li>Sin seeds; baseline <code>20261216150000_init</code> y migraciones incrementales por servicio (incluye <code>add_sessions</code> en <code>auth_db</code>).</li>
         </ul>
       </div>
     </div>

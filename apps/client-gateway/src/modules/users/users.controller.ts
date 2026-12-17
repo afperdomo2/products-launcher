@@ -13,7 +13,6 @@ import {
 import { ClientProxy, RpcException } from '@nestjs/microservices';
 import {
   ApiBadRequestResponse,
-  ApiBearerAuth,
   ApiCreatedResponse,
   ApiForbiddenResponse,
   ApiNotFoundResponse,
@@ -37,7 +36,6 @@ import { UserListResponseDto, UserResponseDto } from './entities/user.entity';
 
 @Controller('users')
 @ApiTags('Usuarios')
-@ApiBearerAuth()
 @Roles(Role.ADMIN)
 export class UsersController {
   constructor(
@@ -60,7 +58,7 @@ export class UsersController {
     type: ErrorResponseDto,
   })
   @ApiUnauthorizedResponse({
-    description: 'Token inválido o ausente',
+    description: 'Sesión inválida o ausente',
     type: ErrorResponseDto,
   })
   @ApiForbiddenResponse({
@@ -82,7 +80,7 @@ export class UsersController {
     type: UserListResponseDto,
   })
   @ApiUnauthorizedResponse({
-    description: 'Token inválido o ausente',
+    description: 'Sesión inválida o ausente',
     type: ErrorResponseDto,
   })
   @ApiForbiddenResponse({
@@ -109,7 +107,7 @@ export class UsersController {
     type: UserResponseDto,
   })
   @ApiUnauthorizedResponse({
-    description: 'Token inválido o ausente',
+    description: 'Sesión inválida o ausente',
     type: ErrorResponseDto,
   })
   @ApiForbiddenResponse({
@@ -149,7 +147,7 @@ export class UsersController {
     type: ErrorResponseDto,
   })
   @ApiUnauthorizedResponse({
-    description: 'Token inválido o ausente',
+    description: 'Sesión inválida o ausente',
     type: ErrorResponseDto,
   })
   @ApiForbiddenResponse({
@@ -197,7 +195,7 @@ export class UsersController {
     type: ErrorResponseDto,
   })
   @ApiUnauthorizedResponse({
-    description: 'Token inválido o ausente',
+    description: 'Sesión inválida o ausente',
     type: ErrorResponseDto,
   })
   @ApiForbiddenResponse({

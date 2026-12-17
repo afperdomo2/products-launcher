@@ -2,21 +2,38 @@ import { defineStore } from 'pinia';
 import { ref } from 'vue';
 
 export const useAuthStore = defineStore('auth', () => {
-  const token = ref<string | null>(localStorage.getItem('token'));
+  const authenticated = ref(false);
+  const sessionResolved = ref(false);
 
   function isAuthenticated() {
-    return !!token.value;
+    return authenticated.value;
   }
 
-  function setToken(value: string) {
-    token.value = value;
-    localStorage.setItem('token', value);
+  function isSessionResolved() {
+    return sessionResolved.value;
+  }
+
+  function setAuthenticated(value: boolean) {
+    authenticated.value = value;
+    sessionResolved.value = true;
+  }
+
+  function setSessionResolved(value: boolean) {
+    sessionResolved.value = value;
   }
 
   function logout() {
-    token.value = null;
-    localStorage.removeItem('token');
+    authenticated.value = false;
+    sessionResolved.value = true;
   }
 
-  return { token, isAuthenticated, setToken, logout };
+  return {
+    authenticated,
+    sessionResolved,
+    isAuthenticated,
+    isSessionResolved,
+    setAuthenticated,
+    setSessionResolved,
+    logout,
+  };
 });

@@ -11,7 +11,6 @@ import {
 } from '@nestjs/common';
 import { ClientProxy, RpcException } from '@nestjs/microservices';
 import {
-  ApiBearerAuth,
   ApiCreatedResponse,
   ApiForbiddenResponse,
   ApiNotFoundResponse,
@@ -38,7 +37,6 @@ import {
 
 @Controller('favorites')
 @ApiTags('Favoritos')
-@ApiBearerAuth()
 @Roles(Role.CUSTOMER)
 export class FavoritesController {
   constructor(
@@ -56,7 +54,7 @@ export class FavoritesController {
     type: FavoriteListResponseDto,
   })
   @ApiUnauthorizedResponse({
-    description: 'Token inválido o ausente',
+    description: 'Sesión inválida o ausente',
     type: ErrorResponseDto,
   })
   @ApiForbiddenResponse({
@@ -84,7 +82,7 @@ export class FavoritesController {
     },
   })
   @ApiUnauthorizedResponse({
-    description: 'Token inválido o ausente',
+    description: 'Sesión inválida o ausente',
     type: ErrorResponseDto,
   })
   @ApiForbiddenResponse({
@@ -110,7 +108,7 @@ export class FavoritesController {
     type: ErrorResponseDto,
   })
   @ApiUnauthorizedResponse({
-    description: 'Token inválido o ausente',
+    description: 'Sesión inválida o ausente',
     type: ErrorResponseDto,
   })
   @ApiForbiddenResponse({
@@ -152,7 +150,7 @@ export class FavoritesController {
     },
   })
   @ApiUnauthorizedResponse({
-    description: 'Token inválido o ausente',
+    description: 'Sesión inválida o ausente',
     type: ErrorResponseDto,
   })
   @ApiForbiddenResponse({
@@ -190,7 +188,7 @@ export class FavoritesController {
     },
   })
   @ApiUnauthorizedResponse({
-    description: 'Token inválido o ausente',
+    description: 'Sesión inválida o ausente',
     type: ErrorResponseDto,
   })
   @ApiForbiddenResponse({

@@ -14,7 +14,6 @@ import { ClientProxy, RpcException } from '@nestjs/microservices';
 import {
   ApiBadGatewayResponse,
   ApiBadRequestResponse,
-  ApiBearerAuth,
   ApiBody,
   ApiCreatedResponse,
   ApiForbiddenResponse,
@@ -53,7 +52,6 @@ export class PaymentsController {
 
   @Roles(Role.CUSTOMER)
   @Post('create-order')
-  @ApiBearerAuth()
   @ApiOperation({
     summary: 'Crear una orden de pago en PayPal 👤',
     description:
@@ -68,7 +66,7 @@ export class PaymentsController {
     type: ErrorResponseDto,
   })
   @ApiUnauthorizedResponse({
-    description: 'Token inválido o ausente',
+    description: 'Sesión inválida o ausente',
     type: ErrorResponseDto,
   })
   @ApiForbiddenResponse({
@@ -200,7 +198,6 @@ export class PaymentsController {
 
   @Roles(Role.ADMIN)
   @Post('webhooks')
-  @ApiBearerAuth()
   @ApiOperation({
     summary: 'Crear un webhook de PayPal 🔒',
     description:
@@ -211,7 +208,7 @@ export class PaymentsController {
     type: CreateWebhookResponseDto,
   })
   @ApiUnauthorizedResponse({
-    description: 'Token inválido o ausente',
+    description: 'Sesión inválida o ausente',
     type: ErrorResponseDto,
   })
   @ApiForbiddenResponse({
@@ -234,7 +231,6 @@ export class PaymentsController {
 
   @Roles(Role.ADMIN)
   @Get('webhooks')
-  @ApiBearerAuth()
   @ApiOperation({
     summary: 'Listar webhooks 🔒',
     description:
@@ -245,7 +241,7 @@ export class PaymentsController {
     type: WebhookListResponseDto,
   })
   @ApiUnauthorizedResponse({
-    description: 'Token inválido o ausente',
+    description: 'Sesión inválida o ausente',
     type: ErrorResponseDto,
   })
   @ApiForbiddenResponse({
@@ -266,7 +262,6 @@ export class PaymentsController {
 
   @Roles(Role.ADMIN)
   @Delete('webhooks/:id')
-  @ApiBearerAuth()
   @ApiOperation({
     summary: 'Eliminar un webhook 🔒',
     description:
@@ -282,7 +277,7 @@ export class PaymentsController {
     type: DeleteWebhookResponseDto,
   })
   @ApiUnauthorizedResponse({
-    description: 'Token inválido o ausente',
+    description: 'Sesión inválida o ausente',
     type: ErrorResponseDto,
   })
   @ApiForbiddenResponse({

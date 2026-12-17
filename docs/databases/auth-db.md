@@ -6,7 +6,7 @@
 | **Dueño** | `apps/auth-ms` (microservicio NATS) |
 | **Usuario local** | `auth_app` · `postgresql://auth_app:123456@localhost:5432/auth_db?schema=public` |
 | **Cliente Prisma** | `@prisma/auth-client` (`apps/auth-ms/prisma/schema.prisma`) |
-| **Migración** | `apps/auth-ms/prisma/migrations/20261216150000_init` + `20261217000000_add_user_role` |
+| **Migración** | `apps/auth-ms/prisma/migrations/20261216150000_init` + `20261217000000_add_user_role` + `20261217010000_add_sessions` |
 
 ## Tabla `users`
 
@@ -25,9 +25,29 @@
 - `users_pkey`: primary key sobre `id`.
 - `users_email_key`: índice único sobre `email`.
 
+## Tabla `sessions`
+
+| Columna SQL | Tipo | Null | Default | Prisma / notas |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | NO | — | `@id @default(uuid(7)) @db.Uuid` |
+| `token_hash` | `text` | NO | — | SHA-256 del token de sesión; único (`sessions_token_hash_key`), nunca se guarda el token plano |
+| `user_id` | `uuid` | NO | — | FK a `users.id` con `ON DELETE CASCADE` |
+| `created_at` | `timestamp(3)` | NO | `CURRENT_TIMESTAMP` | Inicio de la sesión (tope absoluto `SESSION_MAX_DAYS` se calcula desde acá) |
+| `last_used_at` | `timestamp(3)` | NO | `CURRENT_TIMESTAMP` | Última validación exitosa |
+| `expires_at` | `timestamp(3)` | NO | — | Expiración deslizante (`SESSION_TTL_DAYS`, tope `SESSION_MAX_DAYS`) |
+| `revoked_at` | `timestamp(3)` | SÍ | `NULL` | Fecha de logout/revocación; si tiene valor la sesión no vale |
+
+### Constraints e índices
+
+- `sessions_pkey`: primary key sobre `id`.
+- `sessions_token_hash_key`: único sobre `token_hash`.
+- `sessions_user_id_idx`: índice por usuario.
+- `sessions_expires_at_idx`: índice por expiración.
+- `sessions_user_id_fkey`: FK a `users(id)` con `ON DELETE CASCADE`.
+
 ## Relaciones
 
-No tiene claves foráneas locales ni recibe FKs de otras bases. `orders_db.orders.user_id` es una
+`users` 1 → N `sessions` (local, con FK y borrado en cascada). `orders_db.orders.user_id` es una
 **referencia lógica** a `users.id` (sin FK; ver [DATABASE_MER.md](../DATABASE_MER.md)).
 
 ## Reglas de negocio y ciclo de vida
@@ -37,11 +57,15 @@ No tiene claves foráneas locales ni recibe FKs de otras bases. `orders_db.order
 - **Primer admin:** `POST /api/auth/setup` comprueba `auth.hasSystemUser` (existe algún `role = 'ADMIN'`)
   y, si no existe, crea el primero con rol `ADMIN`; la verificación de unicidad del admin vive en el
   gateway.
-- **Login:** `auth.login.user` busca por `email`, compara con `bcrypt.compare` y devuelve
-  `{ user, token }`. El JWT lleva `{ id, email, name, role }` y expira en 2 h (`JWT_SECRET`).
-- **Verificación:** `auth.verify.user` recibe el token como string, valida la firma, consulta el `User`
-  por `id` en la base (para reflejar rol y cuentas eliminadas de inmediato) y devuelve
-  `{ user, token }` con un token renovado.
+- **Login / registro / setup:** `auth.login.user`, `authRegister` y `auth.setup` devuelven
+  `{ user, sessionToken }`. El gateway guarda solo `sessionToken` en una cookie `HttpOnly`; en DB queda
+  el hash SHA-256 de la sesión con expiración deslizante (`SESSION_TTL_DAYS`, default 7) y tope
+  absoluto (`SESSION_MAX_DAYS`, default 30).
+- **Verificación:** `auth.verify.user` recibe el token de sesión como string, busca la sesión por hash,
+  rechaza sesiones revocadas/vencidas, consulta el `User` actual (rol y cuentas eliminadas se reflejan
+  de inmediato) y devuelve `{ user }` actualizando `last_used_at`/`expires_at`.
+- **Logout y revocación:** `auth.logout` marca `revoked_at` de la sesión; cambiar la contraseña revoca
+  las demás sesiones del usuario; eliminar un usuario borra sus sesiones en cascada.
 - **CRUD de usuarios (solo `ADMIN`):** `users.*` crea/lista/consulta/actualiza/elimina usuarios. El rol
   es editable salvo que sea el último `ADMIN` (`400`); no se permite eliminar la propia cuenta ni al
   último administrador. No hay seeds: la base arranca vacía.

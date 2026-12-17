@@ -63,12 +63,12 @@ products, orders) persisten en su propia base.
 
 | Ruta | Rol | Transporte / HTTP | Persistencia | Swagger |
 | --- | --- | --- | --- | --- |
-| `apps/client-gateway` | BFF/API REST `/api`; valida JWT delegando en `auth-ms` (`JwtAuthGuard` → `auth.verify.user`), adjunta `user`/`token` y mapea `RpcException` a HTTP con `RpcCustomExceptionFilter` | HTTP `:3000` (`PORT`) | — | `/api/docs` |
-| `apps/auth-ms` | Registro/login, setup del primer usuario y verificación de JWT (`JWT_SECRET`, expiración 2h) | Solo NATS | PostgreSQL + Prisma (`@prisma/auth-client`, tabla `users`, `email` único) | — |
+| `apps/client-gateway` | BFF/API REST `/api`; valida la sesión de la cookie `HttpOnly` delegando en `auth-ms` (`SessionAuthGuard` → `auth.verify.user`), aplica `RolesGuard`/`CsrfGuard`, adjunta `user` y mapea `RpcException` a HTTP con `RpcCustomExceptionFilter` | HTTP `:3000` (`PORT`) | — | `/api/docs` |
+| `apps/auth-ms` | Registro/login, setup del primer usuario y sesiones opacas en `users` + `sessions` (hash SHA-256, TTL deslizante 7 días, máximo 30) | Solo NATS | PostgreSQL + Prisma (`@prisma/auth-client`, tablas `users` y `sessions`, `email` único) | — |
 | `apps/products-ms` | CRUD de productos y validación de disponibilidad/stock para órdenes (sin auto-seed) | Solo NATS | PostgreSQL + Prisma (`@prisma/products-client`, tabla `Product`) | — |
 | `apps/orders-ms` | Creación/gestión de órdenes, ítems y `PaidOrder`; escucha eventos de pago | Solo NATS (+ evento) | PostgreSQL + Prisma (`@prisma/orders-client`) | — |
 | `apps/payments-ms` | Microservicio NATS: crea órdenes en PayPal, captura pagos, procesa el webhook y CRUD de webhooks; expone su API a través del gateway | Solo NATS | — | — (Swagger en el gateway) |
-| `frontend` | SPA Vue 3 + Pinia + Vue Router; clientes axios en `src/api`; token en `localStorage` | Vite `:3010` dev; imagen `nginx:alpine` `:80` (futuro ECS) | — | — |
+| `frontend` | SPA Vue 3 + TanStack Query + Pinia + Vue Router; clientes axios en `src/api`; sesión con cookie `HttpOnly` (sin token en `localStorage`) y header CSRF automático | Vite `:3010` dev; imagen `nginx:alpine` `:80` (futuro ECS) | — | — |
 
 ### Librerías compartidas
 
@@ -113,14 +113,14 @@ sequenceDiagram
     participant PP as PayPal
     participant N as NATS
 
-    B->>G: POST /api/orders (JWT CUSTOMER)
+    B->>G: POST /api/orders (sesión CUSTOMER)
     G->>N: NATS create (orders-ms)
     O->>N: NATS {cmd: validateProducts}
     N->>P: validateProducts
     P-->>O: productos válidos
     O-->>G: orden PENDING
     G-->>B: orden PENDING
-    B->>G: POST /api/payments/create-order (JWT CUSTOMER)
+    B->>G: POST /api/payments/create-order (sesión CUSTOMER)
     G->>N: NATS payments.createOrder (payments-ms)
     Y->>PP: crea orden de pago
     Y-->>G: url de pago
@@ -140,7 +140,7 @@ sequenceDiagram
 ```
 
 - Todo el tráfico HTTP del browser (incluidos los pagos) pasa por `client-gateway`; `payments-ms` es solo NATS.
-- `POST /api/orders` y `POST /api/payments/create-order` requieren JWT con rol `CUSTOMER`; los
+- `POST /api/orders` y `POST /api/payments/create-order` requieren sesión con rol `CUSTOMER`; los
   webhooks (`/api/payments/webhooks`) requieren `ADMIN`; `complete-order` y `payment-notification` son
   `@Public()` (el retorno de PayPal y el webhook no siempre llevan token).
 - El webhook de PayPal requiere una URL pública HTTPS del gateway terminada en `/api` (`BASE_URL`; en
@@ -159,12 +159,12 @@ sequenceDiagram
 
     B->>G: POST /api/auth/login
     G->>A: NATS auth.login.user
-    A-->>G: token JWT (2h)
-    G-->>B: token
-    B->>G: request protegida (Authorization: Bearer)
-    G->>A: NATS auth.verify.user(token)
-    A-->>G: usuario válido
-    G->>G: adjunta user/token y continúa
+    A-->>G: { user, sessionToken } (hash en sessions)
+    G-->>B: Set-Cookie session (HttpOnly) + { user }
+    B->>G: request protegida (cookie session + X-CSRF-Token si muta)
+    G->>A: NATS auth.verify.user(sessionToken)
+    A-->>G: usuario/rol fresco
+    G->>G: adjunta user y continúa
 ```
 
 Si no existe un usuario de sistema, la SPA consulta `GET /api/auth/has-system-user` y el router
@@ -174,7 +174,7 @@ fuerza `/setup`; `POST /api/auth/setup` crea el primer usuario.
 
 | Servicio | Endpoints principales |
 | --- | --- |
-| `client-gateway` (`/api`) | `auth`: `POST /auth/register`, `POST /auth/login`, `GET /auth/has-system-user`, `POST /auth/setup`, `GET /auth/verify` · `products`: `POST/GET /products`, `GET/PATCH/DELETE /products/:id` (JWT) · `orders`: `POST /orders` (JWT `CUSTOMER`), `GET /orders`, `GET /orders/status/:status`, `GET/PATCH /orders/:id` (JWT) · `payments`: `POST /payments/create-order` (JWT `CUSTOMER`), `GET /payments/complete-order` (`@Public`), `POST /payments/payment-notification` (webhook PayPal, `@Public`), `POST/GET /payments/webhooks` y `DELETE /payments/webhooks/:id` (JWT `ADMIN`) · Swagger en `/api/docs` |
+| `client-gateway` (`/api`) | `auth`: `POST /auth/register`, `POST /auth/login`, `GET /auth/has-system-user`, `POST /auth/setup`, `POST /auth/logout` · `products`: `POST/GET /products`, `GET/PATCH/DELETE /products/:id` (sesión) · `orders`: `POST /orders` (sesión `CUSTOMER`), `GET /orders`, `GET /orders/status/:status`, `GET/PATCH /orders/:id` (sesión) · `payments`: `POST /payments/create-order` (sesión `CUSTOMER`), `GET /payments/complete-order` (`@Public`), `POST /payments/payment-notification` (webhook PayPal, `@Public`), `POST/GET /payments/webhooks` y `DELETE /payments/webhooks/:id` (sesión `ADMIN`) · Swagger en `/api/docs` |
 
 Los microservicios `auth-ms`, `products-ms`, `orders-ms` y `payments-ms` no exponen HTTP: solo consumen NATS.
 
@@ -189,8 +189,8 @@ Cada app valida sus variables con Joi al importar `envs.config.ts`. Las apps car
 
 | App | Variables requeridas por su schema | Notas |
 | --- | --- | --- |
-| `client-gateway` | `PORT`, `NATS_SERVERS` | `PORT` es el puerto HTTP |
-| `auth-ms` | `PORT`, `JWT_SECRET`, `NATS_SERVERS`, `DATABASE_URL` | `DATABASE_URL` = PostgreSQL (`auth_db`) |
+| `client-gateway` | `PORT`, `NATS_SERVERS`; opcionales `SESSION_COOKIE_NAME`, `COOKIE_SECURE`, `SESSION_COOKIE_MAX_AGE_DAYS` | `PORT` es el puerto HTTP; cookie `Secure` por defecto en producción |
+| `auth-ms` | `PORT`, `NATS_SERVERS`, `DATABASE_URL`; opcionales `SESSION_TTL_DAYS` (7), `SESSION_MAX_DAYS` (30) | `DATABASE_URL` = PostgreSQL (`auth_db`) |
 | `products-ms` | `PORT`, `DATABASE_URL`, `NATS_SERVERS` | `DATABASE_URL` = PostgreSQL (`products_db`) |
 | `orders-ms` | `PORT`, `DATABASE_URL`, `NATS_SERVERS` | `DATABASE_URL` = PostgreSQL (`orders_db`) |
 | `payments-ms` | `PORT`, `NATS_SERVERS`, `BASE_URL`, `FRONTEND_RETURN_URL`, `FRONTEND_CANCEL_URL`, `PAYPAL_BASE_URL`, `PAYPAL_CLIENT_ID`, `PAYPAL_SECRET` | `BASE_URL` debe ser la URL pública HTTPS del gateway terminada en `/api` para el webhook |
@@ -201,15 +201,15 @@ Cada app valida sus variables con Joi al importar `envs.config.ts`. Las apps car
   `NATS_SERVERS` en cualquier proceso que importe `@app/config` (por ejemplo `NatsModule`).
 - Las variables `VITE_*` son **build-time**: Vite las embebe en el bundle al compilar el frontend. Ya no
   hay URL de pagos build-time (`VITE_PAYMENTS_URL` se eliminó): todo pasa por `/api`.
-- En `.env.example` las credenciales manuales están **vacías** a propósito: `JWT_SECRET`
-  (`openssl rand -hex 32`) y `PAYPAL_CLIENT_ID` / `PAYPAL_SECRET` se cargan manualmente. `make env-dev`
+- En `.env.example` las credenciales manuales están **vacías** a propósito: `PAYPAL_CLIENT_ID` /
+  `PAYPAL_SECRET` se cargan manualmente. `make env-dev`
   copia `.env.example` → `.env` y `frontend/.env.example` → `frontend/.env` sin sobrescribir.
 
 ### 4.2 Cómo se resuelven por entorno
 
 | Contexto | Quién aporta URLs, puertos y secretos | `.env` raíz |
 | --- | --- | --- |
-| **Desarrollo local** (activo) | Los scripts de `package.json` y el `Makefile` fijan por defecto `PORT` y `DATABASE_URL` locales (auth/orders/products) apuntando a `localhost`; se pueden sobreescribir exportando la variable en la shell. `docker-compose.dev.yaml` solo define infraestructura con credenciales fijas de dev | Aporta `NATS_SERVERS=nats://localhost:4222`, `JWT_SECRET` y config PayPal (`BASE_URL`, etc.) |
+| **Desarrollo local** (activo) | Los scripts de `package.json` y el `Makefile` fijan por defecto `PORT` y `DATABASE_URL` locales (auth/orders/products) apuntando a `localhost`; se pueden sobreescribir exportando la variable en la shell. `docker-compose.dev.yaml` solo define infraestructura con credenciales fijas de dev | Aporta `NATS_SERVERS=nats://localhost:4222` y config PayPal (`BASE_URL`, etc.); las variables de sesión son opcionales con defaults |
 | **AWS ECS** (futuro) | Variables de entorno y `secrets` por *task definition*, inyectadas por Terraform; endpoint de RDS PostgreSQL/NATS y Service Connect/Cloud Map | No existe `.env` en la imagen (ver `.dockerignore`) |
 
 Motivo del diseño: un único `.env` raíz no puede servir a todos los servicios porque variables como
@@ -400,7 +400,7 @@ flowchart TB
 ### 8.2 Configuración y secretos en ECS
 
 - Nada de `.env` dentro de imágenes: las task definitions inyectan `environment` y `secrets` (Secrets
-  Manager/SSM) para `DATABASE_URL`, `JWT_SECRET`, `PAYPAL_CLIENT_ID/SECRET`, etc.
+  Manager/SSM) para `DATABASE_URL`, `PAYPAL_CLIENT_ID/SECRET`, etc.
 - `NATS_SERVERS` y URLs de bases pasan a apuntar a los endpoints gestionados/Service Connect (siguen siendo
   variables; el código no hardcodea hosts).
 - `BASE_URL` de `payments-ms` debe ser la URL pública HTTPS del gateway terminada en `/api` (para el
@@ -454,9 +454,7 @@ flowchart TB
   `PrismaClient` desde `@prisma/products-client` / `@prisma/orders-client` / `@prisma/auth-client`
   (no `@prisma/client`).
 - DTOs/params de IDs usan UUID v7 (`@IsUUID('7')`, `new ParseUUIDPipe({ version: '7' })`).
-- Frontend: Vue `<script setup>`, stores Pinia, clientes API en `frontend/src/api` (axios baseURL `/api` y
-  token en `localStorage`; `payments.ts` usa el mismo cliente), tipos en `src/types`, schemas
-  zod/vee-validate en `src/validations/schemas.ts` y alias `@/` → `frontend/src`.
+- Frontend: Vue `<script setup>`, **TanStack Query Vue** para estado de servidor en `frontend/src/queries/`, Pinia solo para estado de cliente (`stores/auth.ts` refleja la sesión y `stores/cart.ts`), clientes API en `frontend/src/api` (axios baseURL `/api` con cookie de sesión y header CSRF automático; `payments.ts` usa el mismo cliente), tipos en `src/types`, schemas zod/vee-validate en `src/validations/schemas.ts` y alias `@/` → `frontend/src`.
 
 ---
 

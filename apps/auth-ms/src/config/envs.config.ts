@@ -3,17 +3,19 @@ import * as joi from 'joi';
 
 interface EnvVars {
   PORT: number;
-  JWT_SECRET: string;
   NATS_SERVERS: string[];
   DATABASE_URL: string;
+  SESSION_TTL_DAYS: number;
+  SESSION_MAX_DAYS: number;
 }
 
 const envsSchema = joi
   .object({
     PORT: joi.number().required(),
-    JWT_SECRET: joi.string().required(),
     NATS_SERVERS: joi.array().items(joi.string()).required(),
     DATABASE_URL: joi.string().required(),
+    SESSION_TTL_DAYS: joi.number().integer().min(1).default(7),
+    SESSION_MAX_DAYS: joi.number().integer().min(1).default(30),
   })
   .unknown(true);
 
@@ -30,7 +32,8 @@ const envVars: EnvVars = value;
 
 export const envs = {
   port: envVars.PORT,
-  jwtSecret: envVars.JWT_SECRET,
   natsServers: envVars.NATS_SERVERS,
   databaseUrl: envVars.DATABASE_URL,
+  sessionTtlDays: envVars.SESSION_TTL_DAYS,
+  sessionMaxDays: envVars.SESSION_MAX_DAYS,
 };

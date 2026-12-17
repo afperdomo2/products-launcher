@@ -73,7 +73,7 @@ valor por defecto de `orders.status` es `PENDING`.
 
 ## Reglas de negocio y ciclo de vida
 
-- **Crear orden** (`POST /api/orders`, protegido por JWT): el gateway copia `user.id` del token a
+- **Crear orden** (`POST /api/orders`, protegido por sesión): el gateway copia `user.id` de la sesión a
   `userId`; `orders-ms` llama `{ cmd: 'validateProducts' }` por NATS, verifica
   `stock >= quantity` por ítem, calcula `totalAmount`/`totalItems` con el precio actual de
   `products_db` y crea la orden `PENDING`, `paid = false`, con sus ítems y el `price` unitario

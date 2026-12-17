@@ -19,11 +19,16 @@ export const authApi = {
   login(email: string, password: string): Promise<AuthResponse> {
     return api.post('/auth/login', { email, password }).then((r) => r.data);
   },
-  verify(): Promise<AuthResponse> {
-    return api.get('/auth/verify').then((r) => r.data);
+  session(): Promise<User> {
+    return api
+      .get('/auth/me', { skipAuthRedirect: true } as any)
+      .then((r) => r.data);
   },
   me(): Promise<User> {
     return api.get('/auth/me').then((r) => r.data);
+  },
+  logout(): Promise<void> {
+    return api.post('/auth/logout').then(() => undefined);
   },
   updateProfile(data: UpdateProfileDto): Promise<User> {
     return api.patch('/auth/me', data).then((r) => r.data);

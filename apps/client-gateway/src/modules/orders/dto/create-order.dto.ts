@@ -10,7 +10,7 @@ import {
 import { OrderItemDto } from './order-item.dto';
 
 export class CreateOrderDto {
-  // El gateway lo reemplaza con el id del usuario del token JWT
+  // El gateway lo reemplaza con el id del usuario de la sesión
   @ApiHideProperty()
   @IsOptional()
   @IsString()

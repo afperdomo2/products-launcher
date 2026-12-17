@@ -35,8 +35,13 @@ export class AuthController {
   }
 
   @MessagePattern('auth.verify.user')
-  async verifyUser(@Payload() token: string) {
-    return this.authService.verifyUser(token);
+  async verifyUser(@Payload() sessionToken: string) {
+    return this.authService.verifySession(sessionToken);
+  }
+
+  @MessagePattern('auth.logout')
+  async logout(@Payload() sessionToken: string) {
+    return this.authService.revokeSession(sessionToken);
   }
 
   @MessagePattern('auth.updateProfile')

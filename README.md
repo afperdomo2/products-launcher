@@ -58,7 +58,7 @@ node -v && pnpm -v && docker compose version
 | Capa | Tecnologías |
 | --- | --- |
 | Frontend | Vue 3, Vite, Pinia, Vue Router |
-| Backend | NestJS 10, NATS, JWT |
+| Backend | NestJS 10, NATS, sesiones con cookie HttpOnly |
 | Datos | PostgreSQL + Prisma (una base por microservicio: `orders_db`, `products_db`, `auth_db`) · IDs UUID v7 |
 | Pagos | PayPal (API + webhooks) |
 | Contenedores / despliegue | `Dockerfile.prod` por servicio · AWS ECS + ECR + Terraform (pendiente) |
@@ -79,7 +79,7 @@ node -v && pnpm -v && docker compose version
 
 | Archivo | Origen | Contenido |
 | --- | --- | --- |
-| `.env` | `.env.example` | Configuración y secretos de las apps (`JWT_SECRET`, `NATS_SERVERS`, PayPal, `BASE_URL`) |
+| `.env` | `.env.example` | Configuración y secretos de las apps (`NATS_SERVERS`, PayPal, `BASE_URL`; sesión opcional con defaults) |
 | `frontend/.env` | `frontend/.env.example` | Variables `VITE_*` que lee Vite en desarrollo |
 
 ```sh
@@ -89,8 +89,9 @@ cp frontend/.env.example frontend/.env
 ```
 
 > [!IMPORTANT]
-> Completá manualmente en `.env` los valores sin default: `JWT_SECRET` (`openssl rand -hex 32`) y las
-> credenciales de PayPal (`PAYPAL_CLIENT_ID`, `PAYPAL_SECRET`).
+> Completá manualmente en `.env` los valores sin default: las credenciales de PayPal
+> (`PAYPAL_CLIENT_ID`, `PAYPAL_SECRET`). Las variables de sesión tienen defaults (`SESSION_TTL_DAYS=7`,
+> `SESSION_MAX_DAYS=30`, `COOKIE_SECURE` automático en producción).
 
 ### 4.2 Instalación inicial
 
@@ -244,7 +245,7 @@ staging/producción se gestionará con variables y `secrets` de ECS inyectados p
 
 | Variable | Propósito en producción |
 | --- | --- |
-| `JWT_SECRET` | Firma y verificación de JWT |
+| `COOKIE_SECURE`, `SESSION_TTL_DAYS`, `SESSION_MAX_DAYS` | Opcionales de sesión por cookie (defaults: `true` en prod, 7 días deslizantes, 30 días máximos) |
 | `NATS_SERVERS` | Endpoint(s) de NATS (lista separada por comas) |
 | `DATABASE_URL` | Conexión a la base PostgreSQL del servicio (`orders_db`, `products_db` o `auth_db`) |
 | `BASE_URL` | URL pública HTTPS del gateway terminada en `/api` para el webhook de PayPal |

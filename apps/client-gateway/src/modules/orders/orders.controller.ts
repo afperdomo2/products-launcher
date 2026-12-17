@@ -12,7 +12,6 @@ import {
 import { ClientProxy, RpcException } from '@nestjs/microservices';
 import {
   ApiBadRequestResponse,
-  ApiBearerAuth,
   ApiCreatedResponse,
   ApiForbiddenResponse,
   ApiNotFoundResponse,
@@ -48,11 +47,10 @@ export class OrdersController {
 
   @Roles(Role.CUSTOMER)
   @Post()
-  @ApiBearerAuth()
   @ApiOperation({
     summary: 'Crear un pedido 👤',
     description:
-      'Crea una orden con estado inicial PENDING y los ítems indicados. El usuario se toma del token JWT; valida que los productos existan y tengan stock suficiente. Solo clientes.',
+      'Crea una orden con estado inicial PENDING y los ítems indicados. El usuario se toma de la sesión; valida que los productos existan y tengan stock suficiente. Solo clientes.',
   })
   @ApiCreatedResponse({
     description: 'Pedido creado exitosamente',
@@ -63,7 +61,7 @@ export class OrdersController {
     type: ErrorResponseDto,
   })
   @ApiUnauthorizedResponse({
-    description: 'Token inválido o ausente',
+    description: 'Sesión inválida o ausente',
     type: ErrorResponseDto,
   })
   @ApiForbiddenResponse({
@@ -74,7 +72,6 @@ export class OrdersController {
     description: 'Alguno de los productos no existe o no está disponible',
     type: ErrorResponseDto,
   })
-  @ApiBearerAuth()
   create(@User() user: CurrentUser, @Body() createOrder: CreateOrderDto) {
     const orderWithUser = {
       ...createOrder,
@@ -84,7 +81,6 @@ export class OrdersController {
   }
 
   @Get()
-  @ApiBearerAuth()
   @ApiOperation({
     summary: 'Listar pedidos',
     description:
@@ -99,10 +95,9 @@ export class OrdersController {
     type: ErrorResponseDto,
   })
   @ApiUnauthorizedResponse({
-    description: 'Token inválido o ausente',
+    description: 'Sesión inválida o ausente',
     type: ErrorResponseDto,
   })
-  @ApiBearerAuth()
   async findAll(@User() user: CurrentUser, @Query() filters: FilterOrdersDto) {
     try {
       return await firstValueFrom(
@@ -118,7 +113,6 @@ export class OrdersController {
   }
 
   @Get('status/:status')
-  @ApiBearerAuth()
   @ApiOperation({
     summary: 'Listar pedidos por estado',
     description:
@@ -139,10 +133,9 @@ export class OrdersController {
     type: ErrorResponseDto,
   })
   @ApiUnauthorizedResponse({
-    description: 'Token inválido o ausente',
+    description: 'Sesión inválida o ausente',
     type: ErrorResponseDto,
   })
-  @ApiBearerAuth()
   async findAllByStatus(
     @User() user: CurrentUser,
     @Param() statusDto: StatusDto,
@@ -157,7 +150,6 @@ export class OrdersController {
   }
 
   @Get(':id')
-  @ApiBearerAuth()
   @ApiOperation({
     summary: 'Obtener un pedido por ID',
     description:
@@ -173,14 +165,13 @@ export class OrdersController {
     type: OrderResponseDto,
   })
   @ApiUnauthorizedResponse({
-    description: 'Token inválido o ausente',
+    description: 'Sesión inválida o ausente',
     type: ErrorResponseDto,
   })
   @ApiNotFoundResponse({
     description: 'Pedido no encontrado',
     type: ErrorResponseDto,
   })
-  @ApiBearerAuth()
   async findOne(
     @User() user: CurrentUser,
     @Param('id', new ParseUUIDPipe({ version: '7' })) id: string,
@@ -200,7 +191,6 @@ export class OrdersController {
 
   @Roles(Role.ADMIN)
   @Patch(':id')
-  @ApiBearerAuth()
   @ApiOperation({
     summary: 'Cambiar el estado de un pedido 🔒',
     description:
@@ -220,7 +210,7 @@ export class OrdersController {
     type: ErrorResponseDto,
   })
   @ApiUnauthorizedResponse({
-    description: 'Token inválido o ausente',
+    description: 'Sesión inválida o ausente',
     type: ErrorResponseDto,
   })
   @ApiNotFoundResponse({
@@ -231,7 +221,6 @@ export class OrdersController {
     description: 'El usuario no tiene rol ADMIN',
     type: ErrorResponseDto,
   })
-  @ApiBearerAuth()
   changeStatus(
     @Param('id', new ParseUUIDPipe({ version: '7' })) id: string,
     @Body() statusDto: StatusDto,

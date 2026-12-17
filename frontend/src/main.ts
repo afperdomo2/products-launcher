@@ -17,25 +17,22 @@ app.use(router);
 
 async function restoreSession() {
   const authStore = useAuthStore();
-  if (!authStore.isAuthenticated()) return;
+  // Limpia el token de la versión anterior basada en localStorage
+  localStorage.removeItem('token');
 
   try {
-    const res = await authApi.verify();
-    authStore.setToken(res.token);
-
-    try {
-      await queryClient.fetchQuery({
-        queryKey: authKeys.me,
-        queryFn: () => authApi.me(),
-        staleTime: 60_000,
-      });
-    } catch {
-      // keep token payload user if profile fetch fails
-      queryClient.setQueryData(authKeys.me, res.user);
+    const user = await authApi.session();
+    authStore.setAuthenticated(true);
+    queryClient.setQueryData(authKeys.me, user);
+  } catch (error: any) {
+    if (error?.response?.status === 401) {
+      authStore.logout();
+      queryClient.removeQueries({ queryKey: authKeys.me });
+    } else {
+      // Si el backend no está disponible, no se descarta la cookie:
+      // el router reintentará resolver la sesión más adelante.
+      authStore.setSessionResolved(false);
     }
-  } catch {
-    authStore.logout();
-    queryClient.removeQueries({ queryKey: authKeys.me });
   }
 }
 

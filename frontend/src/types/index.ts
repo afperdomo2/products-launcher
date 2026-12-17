@@ -41,7 +41,6 @@ export interface UserFormPayload {
 
 export interface AuthResponse {
   user: User;
-  token: string;
 }
 
 export interface Product {

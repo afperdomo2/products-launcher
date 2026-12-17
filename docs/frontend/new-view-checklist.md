@@ -5,7 +5,7 @@ Seguir este orden al crear una vista tipo listado (referencias: `UsersView`, `Pr
 ## 1. Datos y contrato
 
 - [ ] Tipos/DTOs en `frontend/src/types/index.ts` (entidades, payloads, `PaginatedResponse<T>`).
-- [ ] Cliente en `frontend/src/api/<dominio>.ts` usando el cliente axios común (`baseURL /api`, token `localStorage`).
+- [ ] Cliente en `frontend/src/api/<dominio>.ts` usando el cliente axios común (`baseURL /api`, cookie de sesión HttpOnly y header CSRF automático).
 - [ ] Hooks de TanStack Query Vue en `frontend/src/queries/<dominio>.ts`: claves, `useXQuery(page, limit)` con `keepPreviousData`, mutations con `invalidateQueries` y errores legibles con `getApiErrorMessage`. Pinia solo si hay estado de cliente (UI/filtros persistentes/carrito).
 - [ ] Schema zod/vee-validate en `frontend/src/validations/schemas.ts` (`xSchema` y `updateXSchema`).
 

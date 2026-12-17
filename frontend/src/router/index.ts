@@ -83,6 +83,27 @@ const router = createRouter({
   ],
 });
 
+async function ensureSession(authStore: ReturnType<typeof useAuthStore>) {
+  if (authStore.isAuthenticated()) return true;
+  if (authStore.isSessionResolved()) return false;
+
+  try {
+    await queryClient.fetchQuery({
+      queryKey: authKeys.me,
+      queryFn: () => authApi.session(),
+      staleTime: 60_000,
+      retry: false,
+    });
+    authStore.setAuthenticated(true);
+    return true;
+  } catch (error: any) {
+    if (error?.response?.status === 401) {
+      authStore.logout();
+    }
+    return false;
+  }
+}
+
 router.beforeEach(async (to) => {
   const authStore = useAuthStore();
 
@@ -106,7 +127,9 @@ router.beforeEach(async (to) => {
     return { name: 'Login' };
   }
 
-  if (!to.meta.public && !authStore.isAuthenticated()) {
+  const authenticated = await ensureSession(authStore);
+
+  if (!to.meta.public && !authenticated) {
     return { name: 'Login', query: { redirect: to.fullPath } };
   }
 
@@ -129,7 +152,7 @@ router.beforeEach(async (to) => {
   if (
     to.meta.public &&
     !to.meta.bypassAuthRedirect &&
-    authStore.isAuthenticated() &&
+    authenticated &&
     to.name !== 'Home'
   ) {
     return { name: 'Home' };

@@ -1,5 +1,6 @@
 import {
   IsNotEmpty,
+  IsOptional,
   IsString,
   IsStrongPassword,
   IsUUID,
@@ -9,6 +10,10 @@ export class ChangePasswordDto {
   @IsUUID('7')
   @IsNotEmpty()
   readonly id: string;
+
+  @IsOptional()
+  @IsString()
+  readonly sessionToken?: string;
 
   @IsString()
   @IsNotEmpty({ message: 'La contraseña actual es obligatoria' })

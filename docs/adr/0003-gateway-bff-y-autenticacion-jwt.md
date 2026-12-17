@@ -1,6 +1,6 @@
 # 0003 — Gateway BFF y autenticación JWT delegada a `auth-ms`
 
-- **Estado:** Aceptada
+- **Estado:** Reemplazada por 0012
 - **Fecha:** 2026-12-16
 
 ## Contexto

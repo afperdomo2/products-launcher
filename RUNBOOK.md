@@ -52,9 +52,11 @@ Swagger y las herramientas de Docker/Prisma. Cuando exista infraestructura AWS, 
   corriendo o el patrón NATS no coincide. Verificar logs del servicio destino y que NATS esté arriba.
 - **`502`/`500` en `POST /api/payments/create-order` o `GET /api/payments/complete-order`:** revisar
   logs de `payments-ms` y la respuesta de PayPal; el gateway solo reenvía por NATS.
-- **`401 Unauthorized` en todas las requests protegidas:** token expirado (dura 2 h), `JWT_SECRET`
-  distinto entre `auth-ms` y el entorno, o `auth-ms` caído. Probar login de nuevo; si persiste en
-  dev, verificar `JWT_SECRET` en `.env` y reiniciar `auth-ms` y gateway.
+- **`401 Unauthorized` en todas las requests protegidas:** cookie de sesión ausente/vencida/revocada
+  o `auth-ms` caído. Revisar la cookie `session` en el navegador y la tabla `sessions`; si `auth-ms` o
+  NATS están caídos el gateway responde `503`. Probar login de nuevo.
+- **`403 Invalid CSRF token` en mutaciones:** falta la cookie `csrf_token` o el header `X-CSRF-Token`;
+  volver a iniciar sesión (las setea el login) y verificar que axios no esté bloqueando cookies.
 - **Swagger no responde:** proceso caído o puerto ocupado; revisar `PORT` y logs.
 
 ### `auth-ms` (NATS + PostgreSQL)
@@ -74,8 +76,9 @@ Swagger y las herramientas de Docker/Prisma. Cuando exista infraestructura AWS, 
   revisar logs de `auth-ms` y NATS.
 - **Error `Unique constraint failed on the fields: (email)`:** ya existe un usuario con ese email; el
   índice único lo garantiza en la base.
-- **Tokens recién emitidos inválidos:** `JWT_SECRET` cambió o está vacío en `auth-ms`; reiniciar los
-  servicios afectados con el mismo secreto.
+- **Sesión inválida apenas iniciada:** `auth-ms` no pudo crear/leer la fila en `sessions` (revisar
+  migración `20261217010000_add_sessions` y conexión a `auth_db`) o `SESSION_TTL_DAYS`/`SESSION_MAX_DAYS`
+  son inválidos (Joi exige enteros ≥ 1). Las sesiones sobreviven reinicios porque viven en PostgreSQL.
 
 ### `products-ms` (NATS + PostgreSQL)
 
@@ -120,12 +123,12 @@ Swagger y las herramientas de Docker/Prisma. Cuando exista infraestructura AWS, 
 - **El webhook no llega tras pagar:** `BASE_URL` no es la URL pública/HTTPS del gateway terminada en
   `/api`; PayPal envía a `${BASE_URL}/payments/payment-notification` (ruta pública del gateway). En
   local, exponer el puerto `3000` del gateway con ngrok y actualizar `BASE_URL`; registrar/verificar el
-  webhook con los endpoints `POST /api/payments/webhooks` y `GET /api/payments/webhooks` (requieren JWT,
+  webhook con los endpoints `POST /api/payments/webhooks` y `GET /api/payments/webhooks` (requieren sesión,
   Swagger en `:3000/api/docs`).
 - **El frontend no puede llamar a pagos:** ahora entra por `POST /api/payments/create-order` y
   `GET /api/payments/complete-order` en el gateway. Revisar que `client-gateway` y `payments-ms` estén
-  arriba, el token JWT (para `create-order`) y los logs de ambos servicios.
-- **`401` al crear orden de pago:** token ausente o expirado; el endpoint requiere JWT.
+  arriba, la cookie de sesión (para `create-order`) y los logs de ambos servicios.
+- **`401` al crear orden de pago:** cookie de sesión ausente o expirada; el endpoint requiere sesión.
 - **Redirecciones post-pago incorrectas:** revisar `FRONTEND_RETURN_URL` y `FRONTEND_CANCEL_URL`.
 - **Pago capturado pero la orden no pasa a `PAID`:** `orders-ms` caído al emitir `payment.created`,
   evento perdido (NATS core no persiste mensajes) o error al procesar el evento. Ver sección 5.

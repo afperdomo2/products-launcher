@@ -43,7 +43,7 @@ Qué habilita, qué cuesta y qué habría que revisar si cambia.
 | --- | --- | --- |
 | [0001](0001-monorepo-pnpm.md) | Monorepo pnpm con apps NestJS y SPA Vue | Aceptada |
 | [0002](0002-nats-como-transporte.md) | NATS como transporte entre microservicios | Aceptada |
-| [0003](0003-gateway-bff-y-autenticacion-jwt.md) | Gateway BFF y autenticación JWT delegada a `auth-ms` | Aceptada |
+| [0003](0003-gateway-bff-y-autenticacion-jwt.md) | Gateway BFF y autenticación JWT delegada a `auth-ms` | Reemplazada por 0012 |
 | [0004](0004-una-base-de-datos-por-servicio.md) | Una base de datos por servicio | Aceptada |
 | [0005](0005-prisma-con-clientes-no-estandar.md) | Prisma con clientes en rutas no estándar y hack de migraciones | Aceptada |
 | [0006](0006-payments-ms-hibrido-rest-y-nats.md) | `payments-ms` híbrido REST + NATS con llamado directo del browser | Reemplazada por 0011 |
@@ -52,3 +52,4 @@ Qué habilita, qué cuesta y qué habría que revisar si cambia.
 | [0009](0009-destino-aws-ecs-ecr-terraform.md) | Destino AWS con ECS + ECR + Terraform | Propuesta |
 | [0010](0010-postgresql-unico-y-uuid-v7.md) | PostgreSQL único con 3 bases, Prisma en los 3 servicios y UUID v7 | Aceptada |
 | [0011](0011-payments-ms-solo-nats-y-gateway-unico-http.md) | `payments-ms` solo NATS y `client-gateway` como único ingreso HTTP | Aceptada |
+| [0012](0012-sesiones-cookie-http-only.md) | Sesiones por cookie HttpOnly en el BFF con CSRF | Aceptada |

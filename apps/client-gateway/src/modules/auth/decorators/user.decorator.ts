@@ -9,7 +9,7 @@ export const User = createParamDecorator(
     const request = ctx.switchToHttp().getRequest();
     if (!request.user) {
       throw new InternalServerErrorException(
-        'User not found in request (JwtAuthGuard called?)',
+        'User not found in request (SessionAuthGuard called?)',
       );
     }
     return request.user;

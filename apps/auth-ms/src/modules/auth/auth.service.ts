@@ -5,26 +5,23 @@ import {
   OnModuleDestroy,
   OnModuleInit,
 } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
 import { RpcException } from '@nestjs/microservices';
 import { PrismaClient, User } from '@prisma/auth-client';
 import * as bcrypt from 'bcrypt';
+import { createHash, randomBytes } from 'crypto';
 
 import { Role } from '@app/common';
 import { envs } from 'src/config';
 import { LoginUserDto, RegisterUserDto } from './dto';
-import { JwtPayload } from './interfaces/jwt-payload.interface';
 
 @Injectable()
 export class AuthService
   extends PrismaClient
   implements OnModuleInit, OnModuleDestroy
 {
-  constructor(private readonly jwtService: JwtService) {
-    super();
-  }
-
   private readonly logger = new Logger('AuthService');
+
+  private readonly dayInMs = 24 * 60 * 60 * 1000;
 
   async onModuleInit() {
     await this.$connect();
@@ -62,7 +59,7 @@ export class AuthService
       const userResponse = this.toUserResponse(user);
       return {
         user: userResponse,
-        token: await this.signJwt(userResponse),
+        sessionToken: await this.createSession(user.id),
       };
     } catch (error) {
       if (error instanceof RpcException) {
@@ -99,8 +96,10 @@ export class AuthService
         });
       }
       const userResponse = this.toUserResponse(user);
-      const token = await this.signJwt(userResponse);
-      return { user: userResponse, token };
+      return {
+        user: userResponse,
+        sessionToken: await this.createSession(user.id),
+      };
     } catch (error) {
       if (error instanceof RpcException) {
         throw error;
@@ -112,36 +111,72 @@ export class AuthService
     }
   }
 
-  async verifyUser(token: string) {
+  async verifySession(sessionToken: string) {
     try {
-      const { id } = this.jwtService.verify(token, {
-        secret: envs.jwtSecret,
-      });
-
-      // Se consulta la base para que los cambios de rol y las cuentas
-      // eliminadas tengan efecto inmediato, sin esperar a que expire el token.
-      const user = await this.user.findUnique({ where: { id } });
-      if (!user) {
+      if (!sessionToken) {
         throw new RpcException({
           statusCode: HttpStatus.UNAUTHORIZED,
-          message: 'Invalid token',
+          message: 'Invalid session',
         });
       }
 
-      const userResponse = this.toUserResponse(user);
-      return {
-        user: userResponse,
-        token: await this.signJwt(userResponse),
-      };
+      const tokenHash = this.hashToken(sessionToken);
+      const session = await this.session.findUnique({
+        where: { tokenHash },
+        include: { user: true },
+      });
+
+      const now = new Date();
+      if (
+        !session ||
+        session.revokedAt ||
+        session.expiresAt.getTime() <= now.getTime()
+      ) {
+        throw new RpcException({
+          statusCode: HttpStatus.UNAUTHORIZED,
+          message: 'Invalid session',
+        });
+      }
+
+      // La sesión incluye al usuario actual para que los cambios de rol y las
+      // cuentas eliminadas tengan efecto inmediato.
+      const idleExpiresAt = new Date(
+        now.getTime() + envs.sessionTtlDays * this.dayInMs,
+      );
+      const absoluteExpiresAt = new Date(
+        session.createdAt.getTime() + envs.sessionMaxDays * this.dayInMs,
+      );
+      const expiresAt =
+        idleExpiresAt < absoluteExpiresAt ? idleExpiresAt : absoluteExpiresAt;
+
+      await this.session.update({
+        where: { id: session.id },
+        data: { lastUsedAt: now, expiresAt },
+      });
+
+      return { user: this.toUserResponse(session.user) };
     } catch (error) {
       if (error instanceof RpcException) {
         throw error;
       }
       throw new RpcException({
         statusCode: HttpStatus.UNAUTHORIZED,
-        message: 'Invalid token',
+        message: 'Invalid session',
       });
     }
+  }
+
+  async revokeSession(sessionToken: string) {
+    if (!sessionToken) {
+      return { message: 'Sesión cerrada correctamente' };
+    }
+
+    await this.session.updateMany({
+      where: { tokenHash: this.hashToken(sessionToken), revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+
+    return { message: 'Sesión cerrada correctamente' };
   }
 
   async updateProfile(id: string, data: { name?: string; email?: string }) {
@@ -194,7 +229,11 @@ export class AuthService
 
   async changePassword(
     id: string,
-    data: { currentPassword: string; newPassword: string },
+    data: {
+      currentPassword: string;
+      newPassword: string;
+      sessionToken?: string;
+    },
   ) {
     const user = await this.user.findUnique({ where: { id } });
     if (!user) {
@@ -232,6 +271,18 @@ export class AuthService
       data: { password: hashedPassword },
     });
 
+    const currentTokenHash = data.sessionToken
+      ? this.hashToken(data.sessionToken)
+      : undefined;
+    await this.session.updateMany({
+      where: {
+        userId: id,
+        revokedAt: null,
+        ...(currentTokenHash ? { tokenHash: { not: currentTokenHash } } : {}),
+      },
+      data: { revokedAt: new Date() },
+    });
+
     return { message: 'Contraseña actualizada correctamente' };
   }
 
@@ -240,15 +291,27 @@ export class AuthService
     return { id, name, email, role, createdAt, updatedAt };
   }
 
-  private async signJwt(user: {
-    id: string;
-    email: string;
-    name: string;
-    role: Role;
-  }) {
-    const { id, email, name, role } = user;
-    const payload: JwtPayload = { id, email, name, role };
-    return this.jwtService.sign(payload);
+  private async createSession(userId: string) {
+    const sessionToken = randomBytes(32).toString('base64url');
+    const now = new Date();
+    const ttlMs = envs.sessionTtlDays * this.dayInMs;
+    const maxMs = envs.sessionMaxDays * this.dayInMs;
+    const expiresAt = new Date(now.getTime() + Math.min(ttlMs, maxMs));
+
+    await this.session.create({
+      data: {
+        userId,
+        tokenHash: this.hashToken(sessionToken),
+        lastUsedAt: now,
+        expiresAt,
+      },
+    });
+
+    return sessionToken;
+  }
+
+  private hashToken(token: string) {
+    return createHash('sha256').update(token).digest('hex');
   }
 
   async hasSystemUser() {

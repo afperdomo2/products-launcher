@@ -14,6 +14,7 @@ import { useQueryClient } from '@tanstack/vue-query';
 import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
 import { useCartStore } from '@/stores/cart';
+import { authApi } from '@/api/auth';
 import { useMeQuery } from '@/queries/auth';
 import { useToast } from '@/composables/useToast';
 import { useCanPurchase } from '@/composables/useCanPurchase';
@@ -52,7 +53,12 @@ const showNavbar = computed(
   () => !['Login', 'Register', 'Setup'].includes(String(route.name)),
 );
 
-function handleLogout() {
+async function handleLogout() {
+  try {
+    await authApi.logout();
+  } catch {
+    // La sesión local se limpia igualmente
+  }
   authStore.logout();
   queryClient.clear();
   router.push('/login');

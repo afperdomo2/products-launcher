@@ -19,7 +19,7 @@ CORS ni Swagger propio) con los patrones `payments.createOrder`, `payments.captu
 `payments.paymentNotification`, `payments.createWebhook`, `payments.getWebhooks` y
 `payments.deleteWebhook`, además del `create.order` que usa `orders-ms`.
 
-`POST /api/payments/create-order` y `/api/payments/webhooks` requieren JWT; `GET
+`POST /api/payments/create-order` y `/api/payments/webhooks` requieren sesión; `GET
 /api/payments/complete-order` queda `@Public()` porque el retorno de PayPal puede ocurrir sin token
 vigente. `BASE_URL` de `payments-ms` apunta a la URL pública HTTPS del gateway terminada en `/api`.
 Se elimina `VITE_PAYMENTS_URL` del frontend y el `ARG` correspondiente del `Dockerfile.prod`.
