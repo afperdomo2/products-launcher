@@ -1,0 +1,11 @@
+# Bootstrap del state · copiar a terraform.tfvars (gitignored) y aplicar UNA vez.
+# Este root module usa state local (terraform.tfstate): no se versiona.
+# Tras crear el bucket, los entornos usan backend S3 con su propia key.
+
+aws_region        = "us-east-2"
+aws_account_id    = "123456789012" # reemplazar por el account ID real
+state_bucket_name = "afperdomocorp-products-launcher-tfstate" # único global; debe coincidir con environments/*/backend.tf
+
+project_name = "products-launcher"
+owner        = "afperdomo2"
+repository   = "afperdomo2/products-launcher"

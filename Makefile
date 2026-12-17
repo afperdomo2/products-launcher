@@ -51,6 +51,14 @@ ORDERS_DATABASE_URL ?= postgresql://orders_app:123456@localhost:5432/orders_db?s
 PRODUCTS_DATABASE_URL ?= postgresql://products_app:123456@localhost:5432/products_db?schema=public
 AUTH_DATABASE_URL ?= postgresql://auth_app:123456@localhost:5432/auth_db?schema=public
 
+# Terraform: infraestructura AWS en infra/terraform. Cada entorno es un root
+# module independiente con su propia key de state en S3 (sin workspaces).
+TF ?= terraform
+TF_DIR := infra/terraform
+TF_BOOTSTRAP := $(TF_DIR)/bootstrap/state
+TF_DEV := $(TF_DIR)/environments/dev
+TF_PROD := $(TF_DIR)/environments/prod
+
 
 # ==============================================================================
 # AYUDA
@@ -298,6 +306,104 @@ db-auth-studio: ## Abre Prisma Studio para auth-ms
 
 
 # ==============================================================================
+# TERRAFORM (AWS)
+# ==============================================================================
+# Infraestructura AWS en infra/terraform. El state remoto vive en el bucket S3
+# creado por bootstrap/state (se aplica una sola vez; su propio state es local).
+# Los .tfvars reales, *.tfstate y *.tfplan están ignorados por Git; se versionan
+# los .example y los .terraform.lock.hcl. Cada entorno tiene su propia key de
+# state en S3: no se usan workspaces.
+# ==============================================================================
+
+##@ Terraform (global)
+
+tf-fmt: ## Formatea todos los .tf y .tfvars de infra/terraform
+	$(TF) fmt -recursive $(TF_DIR)
+
+tf-fmt-check: ## Verifica formato Terraform sin modificar archivos (CI)
+	$(TF) fmt -recursive -check -diff $(TF_DIR)
+
+tf-validate: ## Init sin backend + validate de bootstrap y todos los entornos
+	@for dir in $(TF_BOOTSTRAP) $(TF_DIR)/environments/*; do \
+		[ -d "$$dir" ] || continue; \
+		echo "== $$dir =="; \
+		$(TF) -chdir="$$dir" init -backend=false -input=false >/dev/null || exit 1; \
+		$(TF) -chdir="$$dir" validate || exit 1; \
+	done
+
+##@ Terraform — bootstrap (state remoto, se aplica una sola vez)
+
+tf-bootstrap-plan: ## Planifica el bucket S3 del state remoto (crea tfvars si falta)
+	@test -f $(TF_BOOTSTRAP)/terraform.tfvars || cp $(TF_BOOTSTRAP)/terraform.tfvars.example $(TF_BOOTSTRAP)/terraform.tfvars
+	$(TF) -chdir=$(TF_BOOTSTRAP) init -input=false
+	$(TF) -chdir=$(TF_BOOTSTRAP) plan -input=false -out=bootstrap.tfplan
+
+tf-bootstrap-apply: ## Aplica bootstrap.tfplan y lo elimina (requiere make tf-bootstrap-plan)
+	@test -f $(TF_BOOTSTRAP)/bootstrap.tfplan || { echo "Falta $(TF_BOOTSTRAP)/bootstrap.tfplan: corre make tf-bootstrap-plan" >&2; exit 1; }
+	$(TF) -chdir=$(TF_BOOTSTRAP) apply -input=false bootstrap.tfplan
+	@rm -f $(TF_BOOTSTRAP)/bootstrap.tfplan
+
+##@ Terraform — dev
+
+tf-init-dev: ## Inicializa backend remoto y providers de dev
+	@test -f $(TF_DEV)/terraform.tfvars || cp $(TF_DEV)/terraform.tfvars.example $(TF_DEV)/terraform.tfvars
+	$(TF) -chdir=$(TF_DEV) init -input=false
+
+tf-init-reconfigure-dev: ## Re-inicializa dev tras cambiar backend.tf (no migra state)
+	$(TF) -chdir=$(TF_DEV) init -input=false -reconfigure
+
+tf-plan-dev: ## Genera dev.tfplan de dev sin aplicar cambios
+	@test -f $(TF_DEV)/terraform.tfvars || cp $(TF_DEV)/terraform.tfvars.example $(TF_DEV)/terraform.tfvars
+	$(TF) -chdir=$(TF_DEV) init -input=false
+	$(TF) -chdir=$(TF_DEV) plan -input=false -out=dev.tfplan
+
+tf-apply-dev: ## Aplica dev.tfplan guardado de dev y lo elimina (requiere make tf-plan-dev)
+	@test -f $(TF_DEV)/dev.tfplan || { echo "Falta $(TF_DEV)/dev.tfplan: corre make tf-plan-dev primero." >&2; exit 1; }
+	$(TF) -chdir=$(TF_DEV) apply -input=false dev.tfplan
+	@rm -f $(TF_DEV)/dev.tfplan
+
+tf-output-dev: ## Muestra los outputs de dev
+	$(TF) -chdir=$(TF_DEV) output
+
+tf-destroy-dev: ## Destruye los recursos de dev (exige CONFIRM=dev)
+	@test "$(CONFIRM)" = "dev" || { echo "Usa: make tf-destroy-dev CONFIRM=dev" >&2; exit 1; }
+	$(TF) -chdir=$(TF_DEV) destroy
+	@rm -f $(TF_DEV)/dev.tfplan
+
+##@ Terraform — prod (pendiente de crear environments/prod)
+
+tf-init-prod: ## Inicializa backend remoto y providers de prod
+	@test -d $(TF_PROD) || { echo "Todavía no existe $(TF_PROD); crear el root de prod antes de inicializar." >&2; exit 1; }
+	@test -f $(TF_PROD)/terraform.tfvars || cp $(TF_PROD)/terraform.tfvars.example $(TF_PROD)/terraform.tfvars
+	$(TF) -chdir=$(TF_PROD) init -input=false
+
+tf-init-reconfigure-prod: ## Re-inicializa prod tras cambiar backend.tf (no migra state)
+	@test -d $(TF_PROD) || { echo "Todavía no existe $(TF_PROD); crear el root de prod antes de inicializar." >&2; exit 1; }
+	$(TF) -chdir=$(TF_PROD) init -input=false -reconfigure
+
+tf-plan-prod: ## Genera prod.tfplan de prod sin aplicar cambios
+	@test -d $(TF_PROD) || { echo "Todavía no existe $(TF_PROD); crear el root de prod antes de planificar." >&2; exit 1; }
+	@test -f $(TF_PROD)/terraform.tfvars || cp $(TF_PROD)/terraform.tfvars.example $(TF_PROD)/terraform.tfvars
+	$(TF) -chdir=$(TF_PROD) init -input=false
+	$(TF) -chdir=$(TF_PROD) plan -input=false -out=prod.tfplan
+
+tf-apply-prod: ## Aplica prod.tfplan guardado de prod (requiere make tf-plan-prod)
+	@test -f $(TF_PROD)/prod.tfplan || { echo "Falta $(TF_PROD)/prod.tfplan: corre make tf-plan-prod primero." >&2; exit 1; }
+	$(TF) -chdir=$(TF_PROD) apply -input=false prod.tfplan
+	@rm -f $(TF_PROD)/prod.tfplan
+
+tf-output-prod: ## Muestra los outputs de prod
+	@test -d $(TF_PROD) || { echo "Todavía no existe $(TF_PROD); crear el root de prod antes de consultar outputs." >&2; exit 1; }
+	$(TF) -chdir=$(TF_PROD) output
+
+tf-destroy-prod: ## Destruye los recursos de prod (exige CONFIRM=prod)
+	@test "$(CONFIRM)" = "prod" || { echo "Usa: make tf-destroy-prod CONFIRM=prod" >&2; exit 1; }
+	@test -d $(TF_PROD) || { echo "Todavía no existe $(TF_PROD)." >&2; exit 1; }
+	$(TF) -chdir=$(TF_PROD) destroy
+	@rm -f $(TF_PROD)/prod.tfplan
+
+
+# ==============================================================================
 # LIMPIEZA
 # ==============================================================================
 
@@ -330,4 +436,8 @@ clean-all: clean clean-deps ## Ejecuta clean y clean-deps
 	db-orders-migrate-dev db-orders-migrate-deploy db-orders-migrate-status db-orders-migrate-reset db-orders-studio \
 	db-products-migrate-dev db-products-migrate-deploy db-products-migrate-status db-products-migrate-reset db-products-studio \
 	db-auth-migrate-dev db-auth-migrate-deploy db-auth-migrate-status db-auth-migrate-reset db-auth-studio \
+	tf-fmt tf-fmt-check tf-validate \
+	tf-bootstrap-plan tf-bootstrap-apply \
+	tf-init-dev tf-init-reconfigure-dev tf-plan-dev tf-apply-dev tf-output-dev tf-destroy-dev \
+	tf-init-prod tf-init-reconfigure-prod tf-plan-prod tf-apply-prod tf-output-prod tf-destroy-prod \
 	clean clean-deps clean-all

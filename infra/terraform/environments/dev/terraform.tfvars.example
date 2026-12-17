@@ -1,0 +1,11 @@
+# DEV · copia a terraform.tfvars (gitignored) y corre make tf-plan-dev / tf-apply-dev.
+# terraform.tfvars no se versiona. Este root module es independiente de prod y
+# guarda su state en s3://afperdomocorp-products-launcher-tfstate/dev/terraform.tfstate.
+
+aws_region     = "us-east-2"
+aws_account_id = "123456789012" # reemplazar por el account ID real
+
+project_name = "products-launcher"
+environment  = "dev"
+owner        = "afperdomo2"
+repository   = "afperdomo2/products-launcher"

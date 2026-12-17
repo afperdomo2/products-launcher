@@ -242,5 +242,16 @@ node_modules/@prisma/products-client/
 # Frontend build
 frontend/dist/
 
+# Terraform (infra/terraform): state, planes y variables reales locales
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+crash.log
+crash.*.log
+*.tfvars
+!*.tfvars.example
+
 .agents/
 

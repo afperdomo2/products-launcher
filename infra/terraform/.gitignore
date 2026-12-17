@@ -1,0 +1,15 @@
+# Terraform local
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+crash.log
+crash.*.log
+
+# Variables reales por entorno (se versionan solo los .example)
+*.tfvars
+!*.tfvars.example
+
+# El lock file SÍ se versiona: fija versiones de providers.
+# .terraform.lock.hcl no se ignora.
