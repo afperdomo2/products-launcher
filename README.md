@@ -1,10 +1,9 @@
 # 🚀 Products Launcher
 
-<!-- Badges sin conectar. Cuando existan workflows y tests, reemplazar por los badges dinámicos:
-     CI: ![CI](https://github.com/afperdomo2/products-launcher/actions/workflows/ci.yml/badge.svg)
-     Cobertura: badge del servicio que publiques (Codecov/Coveralls) o job de cobertura. -->
-![CI](https://img.shields.io/badge/CI-pendiente-lightgrey)
-![Cobertura](https://img.shields.io/badge/cobertura-pendiente-lightgrey)
+<!-- CI conectado al workflow Backend CI. La cobertura se sube como artifact;
+     si se publica en Codecov/Coveralls, reemplazar el badge estático. -->
+[![CI](https://github.com/afperdomo2/products-launcher/actions/workflows/backend-ci.yml/badge.svg)](https://github.com/afperdomo2/products-launcher/actions/workflows/backend-ci.yml)
+![Cobertura](https://img.shields.io/badge/cobertura-artifact-lightgrey)
 ![Licencia](https://img.shields.io/badge/licencia-PolyForm%20Noncommercial%201.0.0-blue)
 ![Node.js](https://img.shields.io/badge/node-20.14.0-5FA04E?logo=nodedotjs&logoColor=white)
 ![pnpm](https://img.shields.io/badge/pnpm-10.30.3-F69220?logo=pnpm&logoColor=white)
@@ -207,12 +206,14 @@ make lint                       # ESLint --fix sobre apps/ y libs/
 make format                     # Prettier sobre apps/ y libs/
 make frontend-lint
 make frontend-format
-make test                       # Jest
+make test                       # Jest (tests unitarios de apps y libs)
+make test-cov                   # Jest con cobertura (genera ./coverage)
 ```
 
-> [!NOTE]
-> Todavía no hay archivos `*.spec.ts` en el repo, por lo que `make test` falla con `No tests found`
-> hasta que se agreguen tests.
+Los tests unitarios usan mocks y `test/setup-env.js`, así que no necesitan `.env`, NATS ni
+PostgreSQL. El workflow `.github/workflows/backend-ci.yml` instala dependencias, genera los clients
+de Prisma y ejecuta `jest --ci --coverage` en PRs a `main` y al integrar cambios de backend a `main`;
+el reporte de cobertura queda como artifact `backend-coverage`.
 
 `pnpm build` sin sufijo solo compila `client-gateway`; usá `pnpm build:<app>`
 (`client-gateway | auth-ms | products-ms | orders-ms | payments-ms`).

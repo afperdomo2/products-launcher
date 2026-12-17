@@ -212,9 +212,6 @@ frontend-lint: ## Ejecuta ESLint con --fix sobre el frontend
 frontend-format: ## Ejecuta Prettier sobre el frontend
 	$(PNPM) --filter frontend format
 
-# Nota: Jest está configurado en package.json, pero actualmente el repo no
-# contiene archivos *.spec.ts; `make test` fallará con "No tests found" hasta
-# que se agreguen tests.
 test: ## Ejecuta todos los tests unitarios
 	$(PNPM) test
 

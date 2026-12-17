@@ -37,11 +37,13 @@ sesión por cookie tiene defaults y variables opcionales (`SESSION_TTL_DAYS`, `S
    make format           # Prettier
    make build            # compila los 5 microservicios (o make build-<app>)
    make frontend-build   # vue-tsc && vite build
-   make test             # Jest; hoy no existen specs (agregá *.spec.ts con tu cambio)
+   make test             # Jest (tests unitarios con mocks; no requieren infra)
    ```
 
    También podés usar `pnpm lint`, `pnpm format`, `pnpm build:<app>` y `pnpm test -- <ruta.spec.ts>`.
-4. Abrí el Pull Request contra `main` y borrá la rama después del merge.
+4. Abrí el Pull Request contra `main` y borrá la rama después del merge. El workflow
+   `Backend CI` (`.github/workflows/backend-ci.yml`) ejecuta los tests unitarios al abrir/actualizar el
+   PR y al integrar cambios de backend a `main`.
 
 ## Commits y código
 
